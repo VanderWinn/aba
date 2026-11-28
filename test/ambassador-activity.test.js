@@ -36,9 +36,9 @@ test('two shifts at one event count as one event and two shifts', () => {
   const upcoming = api.lists(source, Object.assign(api.defaultState(), { ambassador: 'Blake Placeholder' }), 'upcoming');
   assert.equal(upcoming.rows.length, 1);
   assert.equal(upcoming.rows[0][0], 'Wed Dec 9 · 4:30–6:30 PM · Blake Placeholder · Networking Ambassador');
-  const periods = api.shiftPeriods(source, api.defaultState()).map(function (row) { return row.name; });
+  const periods = api.shiftPeriods(source, api.defaultState()).map(function (row) { return row.label; });
   assert.deepEqual(periods, ['Nov', 'Dec']);
-  assert.deepEqual(api.shiftPeriods(source, Object.assign(api.defaultState(), { group: 'quarter' })).map(function (row) { return row.name; }), ['Q4']);
+  assert.deepEqual(api.shiftPeriods(source, Object.assign(api.defaultState(), { group: 'quarter' })).map(function (row) { return row.label; }), ['Q4']);
   const html = viewApi.render(source, api.defaultState(), api.metrics(source, api.defaultState()), '');
   assert.match(html, /Events Worked is omitted/);
   assert.equal(html.includes('scope-note'), false);
@@ -47,7 +47,8 @@ test('two shifts at one event count as one event and two shifts', () => {
   assert.match(html, /class="side"/);
   assert.match(html, /Set-Up \+ Clean-Up/);
   assert.match(html, /Wed Dec 9 · 4:30–6:30 PM · Blake Placeholder · Networking Ambassador/);
-  assert.equal(html.includes('2026-11'), false);
+  assert.match(html, /data-period="2026-11"/);
+  assert.equal(html.replace(/data-period="[^"]*"/g, '').includes('2026-11'), false);
   assert.equal(html.includes('Folder status'), false);
   assert.equal(html.includes('class="share"'), false);
   const folders = viewApi.render(source, Object.assign(api.defaultState(), { page: 'folders' }), api.metrics(source, Object.assign(api.defaultState(), { page: 'folders' })), '');
@@ -150,6 +151,44 @@ test('my companies follows the person acting, unless they are the committee lead
   assert.equal(overview.includes('Grouped by'), false);
 });
 
+test('a month bar filters shifts and a live payload drops contact fields', () => {
+  const source = fresh();
+  const base = api.defaultState();
+  const next = api.apply(source, base, { type: 'period', period: '2026-11' }).state;
+  const numbers = api.metrics(source, next);
+  assert.equal(numbers.shifts, 3);
+  assert.equal(numbers.events, 2);
+  assert.equal(numbers.upcoming, 0);
+  assert.equal(api.lists(source, next, 'shifts').rows.length, numbers.shifts);
+  assert.equal(api.lists(source, next, 'events').rows.length, numbers.events);
+  const html = viewApi.render(source, next, numbers, '');
+  assert.match(html, /data-period="2026-11"/);
+  assert.match(html, /Period: Nov/);
+  const cleared = api.apply(source, next, { type: 'period', period: '', assign: true }).state;
+  assert.equal(api.metrics(source, cleared).shifts, api.metrics(source, base).shifts);
+  const live = api.sourceFromLive({
+    ok: true,
+    asOf: '2026-11-28',
+    signups: [{ name: 'Avery Sample', email: 'hidden@example.com', phone: '555-0100', token: 'secret', eventType: 'Lunch & Learn', role: 'Set-Up', date: '2026-11-19', status: 'active', start: '11:00 AM', end: '11:25 AM' }],
+    companies: [{ company: 'Northwind Cafe' }],
+    owners: [],
+    deliveries: [],
+    roles: { committeeLeads: ['Avery Sample'], folderTeam: [] }
+  });
+  const packed = JSON.stringify(live);
+  assert.equal(live.example, false);
+  assert.equal(packed.includes('@'), false);
+  assert.equal(packed.includes('555-0100'), false);
+  assert.equal(packed.includes('secret'), false);
+  assert.equal(packed.toLowerCase().includes('email'), false);
+  assert.equal(live.signups[0].role, 'Set-Up');
+  const request = api.liveRequest('claimCompany', 'preview-pass', { company: 'Northwind Cafe', actor: 'Avery Sample', email: 'hidden@example.com' });
+  assert.equal(request.action, 'claimCompany');
+  assert.equal(request.password, 'preview-pass');
+  assert.equal(request.company, 'Northwind Cafe');
+  assert.equal(request.email, undefined);
+});
+
 test('every clickable mark keeps the list equal to the card', () => {
   const source = fresh();
   const base = api.defaultState();
@@ -179,7 +218,8 @@ test('every clickable mark keeps the list equal to the card', () => {
     { type: 'company', company: 'Northwind Cafe' },
     { type: 'folderStatus', folderStatus: 'Delivered' },
     { type: 'folderStatus', folderStatus: 'Uncovered' },
-    { type: 'range', rangeKind: 'last12' }
+    { type: 'range', rangeKind: 'last12' },
+    { type: 'period', period: '2026-11' }
   ];
   marks.forEach(function (action) {
     const next = api.apply(source, base, action).state;
@@ -207,7 +247,20 @@ test('clicking every mark keeps the record list equal to the card', async () => 
   const browser = await chromium.launch({ executablePath: '/usr/local/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   try {
-    await page.goto('http://127.0.0.1:8766/ambassadors/', { waitUntil: 'domcontentloaded' });
+    const portal = JSON.parse(fs.readFileSync(path.join(root, 'portal.json'), 'utf8'));
+    await page.addInitScript(function (expected) {
+      sessionStorage.setItem('aba-board-portal-password', 'example-signin');
+      const orig = crypto.subtle.digest.bind(crypto.subtle);
+      crypto.subtle.digest = function (algo, data) {
+        const text = new TextDecoder().decode(data);
+        if (text === 'example-signin') {
+          const bytes = new Uint8Array(expected.match(/../g).map(function (hex) { return parseInt(hex, 16); }));
+          return Promise.resolve(bytes.buffer);
+        }
+        return orig(algo, data);
+      };
+    }, portal.passwordSha256);
+    await page.goto('http://127.0.0.1:8766/ambassadors/?example=1', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.example-badge');
     async function listMatches(label) {
       const card = page.locator('.card-kpi', { hasText: label }).first();
@@ -258,6 +311,95 @@ test('clicking every mark keeps the record list equal to the card', async () => 
         assert.ok(extra <= 0, size.width + 'x' + size.height + ' ' + tab + ' scrolls by ' + extra);
       }
     }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('live mode posts the checked actions and renders no email', async () => {
+  const { chromium } = require('/tmp/pw/node_modules/playwright-core');
+  const portal = JSON.parse(fs.readFileSync(path.join(root, 'portal.json'), 'utf8'));
+  const posts = [];
+  const live = {
+    ok: true,
+    asOf: '2026-11-28',
+    attendanceVerified: false,
+    roles: { committeeLeads: ['Avery Sample'], folderTeam: [] },
+    signups: [{ name: 'Avery Sample', eventType: 'Lunch & Learn', role: 'Set-Up', date: '2026-11-19', start: '11:00 AM', end: '11:25 AM', status: 'active' }],
+    companies: [{ company: 'Northwind Cafe' }, { company: 'Harbor & Co.' }],
+    owners: [{ company: 'Harbor & Co.', ambassador: 'Blake Placeholder' }],
+    deliveries: []
+  };
+  const browser = await chromium.launch({ executablePath: '/usr/local/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-gpu'] });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  try {
+    await page.addInitScript(function (expected) {
+      sessionStorage.setItem('aba-board-portal-password', 'example-signin');
+      const orig = crypto.subtle.digest.bind(crypto.subtle);
+      crypto.subtle.digest = function (algo, data) {
+        const text = new TextDecoder().decode(data);
+        if (text === 'example-signin') {
+          const bytes = new Uint8Array(expected.match(/../g).map(function (hex) { return parseInt(hex, 16); }));
+          return Promise.resolve(bytes.buffer);
+        }
+        return orig(algo, data);
+      };
+    }, portal.passwordSha256);
+    await page.route('**/*script.google.com/**', function (route) {
+      const raw = route.request().postData() || '';
+      if (route.request().method() === 'POST') posts.push(raw);
+      let request = {};
+      try { request = JSON.parse(raw); } catch (err) { request = {}; }
+      const payload = request.action === 'ambassadorActivity' ? live : { ok: true };
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) });
+    });
+    await page.goto('http://127.0.0.1:8766/ambassadors/', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('text=Avery Sample');
+    const text = await page.locator('body').innerText();
+    assert.equal(text.includes('@'), false);
+    assert.equal(await page.locator('.example-badge').count(), 0);
+    const first = JSON.parse(posts[0]);
+    assert.equal(first.action, 'ambassadorActivity');
+    assert.equal(first.password, 'example-signin');
+    await page.click('[data-amb-page="companies"]');
+    const claimRequest = page.waitForRequest(function (request) {
+      return request.method() === 'POST' && String(request.postData() || '').indexOf('claimCompany') !== -1;
+    });
+    await page.click('[data-claim="Northwind Cafe"]');
+    const claimBody = JSON.parse((await claimRequest).postData());
+    assert.equal(claimBody.action, 'claimCompany');
+    assert.equal(claimBody.password, 'example-signin');
+    assert.equal(claimBody.company, 'Northwind Cafe');
+    assert.equal(JSON.stringify(claimBody).includes('@'), false);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a missing ambassador action shows an error instead of example data', async () => {
+  const { chromium } = require('/tmp/pw/node_modules/playwright-core');
+  const portal = JSON.parse(fs.readFileSync(path.join(root, 'portal.json'), 'utf8'));
+  const browser = await chromium.launch({ executablePath: '/usr/local/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-gpu'] });
+  const page = await browser.newPage();
+  try {
+    await page.addInitScript(function (expected) {
+      sessionStorage.setItem('aba-board-portal-password', 'example-signin');
+      const orig = crypto.subtle.digest.bind(crypto.subtle);
+      crypto.subtle.digest = function (algo, data) {
+        const text = new TextDecoder().decode(data);
+        if (text === 'example-signin') {
+          const bytes = new Uint8Array(expected.match(/../g).map(function (hex) { return parseInt(hex, 16); }));
+          return Promise.resolve(bytes.buffer);
+        }
+        return orig(algo, data);
+      };
+    }, portal.passwordSha256);
+    await page.route('**/*script.google.com/**', function (route) {
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'Invalid request.' }) });
+    });
+    await page.goto('http://127.0.0.1:8766/ambassadors/', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('text=does not include ambassador activity');
+    assert.equal(await page.locator('.example-badge').count(), 0);
   } finally {
     await browser.close();
   }

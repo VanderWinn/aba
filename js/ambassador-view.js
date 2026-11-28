@@ -151,7 +151,8 @@
     if (page === 'companies' && state.folderStatus === 'Uncovered') chips += chip('Coverage: Uncovered', 'folderStatus');
     if (page === 'folders' && state.folderStatus && state.folderStatus !== 'Uncovered') chips += chip('Folder status: ' + state.folderStatus, 'folderStatus');
     if (state.rangeKind && state.rangeKind !== 'fy') chips += chip('Date range: ' + rangeFace(state), 'range');
-    var filtersOn = !!(state.ambassador || state.eventType || state.role || state.company || state.folderStatus || (state.rangeKind && state.rangeKind !== 'fy'));
+    if (state.period) chips += chip('Period: ' + model.labelForPeriod(state.period, state.group), 'period');
+    var filtersOn = !!(state.ambassador || state.eventType || state.role || state.company || state.folderStatus || state.period || (state.rangeKind && state.rangeKind !== 'fy'));
     var clear = filtersOn ? '<button type="button" class="clear-filters" data-clear="all">Clear selections</button>' : '';
     var signups = model.signupsIn(source, state);
     var byName = {};
@@ -162,7 +163,7 @@
     var body = page === 'companies' ? companiesPage(source, state, numbers) : (page === 'folders' ? foldersPage(source, state, numbers) : overviewPage(source, state, numbers, shiftBars));
     var cols = page === 'folders' ? ' cols-4' : (page === 'companies' ? ' cols-2' : ' cols-3');
     return '<header class="docbar"><div class="brand-wrap"><a class="mark" href="https://adabusinessassociation.com/" target="_blank" rel="noopener noreferrer" aria-label="Ada Business Association website"><img src="../assets/aba-logo.png" alt=""></a><a class="brand" href="../"><span class="brand-full">Board &amp; Committee Portal</span></a>' +
-      '<span class="example-badge">Example data</span></div><nav class="topnav" aria-label="Portal">' +
+      (source.example ? '<span class="example-badge">Example data</span>' : '') + '</div><nav class="topnav" aria-label="Portal">' +
       '<a class="nav-link" href="../dashboard/">Dashboard</a>' +
       '<a class="nav-link on" href="./" aria-current="page">Ambassadors</a>' +
       '<a class="nav-link" href="https://vanderwinn.github.io/aba-hospitality-signup/" target="_blank" rel="noopener noreferrer">Hospitality Sign-Up</a>' +
@@ -263,7 +264,7 @@
     }).join('') || '<tr><td colspan="' + Math.max(1, pack.columns.length) + '">No matches</td></tr>';
     return '<div class="drill-back" data-drill-close></div><section class="drill" role="dialog" aria-label="' + esc(pack.title) + '">' +
       '<header class="drill-bar"><button type="button" class="drill-back-btn" data-drill-close>Back</button><h2>' + esc(pack.title) + '</h2>' +
-      '<span class="example-badge">Example data</span></header><p class="record-count">' + pack.rows.length + ' records</p>' +
+      (pack.example ? '<span class="example-badge">Example data</span>' : '') + '</header><p class="record-count">' + pack.rows.length + ' records</p>' +
       '<div class="drill-scroll"><table class="drill-table"><thead><tr>' + heads + '</tr></thead><tbody>' + body + '</tbody></table></div></section>';
   }
 

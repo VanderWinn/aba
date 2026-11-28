@@ -57,7 +57,8 @@
       company: '',
       folderStatus: '',
       actor: 'Avery Sample',
-      openMenu: ''
+      openMenu: '',
+      period: ''
     };
   }
 
@@ -105,6 +106,7 @@
       if (state.ambassador && row.name !== state.ambassador) return false;
       if (state.eventType && row.eventType !== state.eventType) return false;
       if (state.role && row.role !== state.role) return false;
+      if (state.period && periodKey(row.date, state.group || 'month') !== state.period) return false;
       return true;
     });
   }
@@ -141,10 +143,19 @@
     var buckets = {};
     rows.forEach(function (row) {
       var key = periodKey(row.date, state.group);
-      if (!buckets[key]) buckets[key] = { name: periodLabel(row.date, state.group, multiYear), value: 0 };
+      if (!buckets[key]) buckets[key] = { name: key, label: periodLabel(row.date, state.group, multiYear), value: 0 };
       buckets[key].value += 1;
     });
     return Object.keys(buckets).sort().map(function (key) { return buckets[key]; });
+  }
+
+  function labelForPeriod(key, group) {
+    var iso = String(key || '');
+    if (!iso) return '';
+    if (group === 'year') return iso.slice(0, 4);
+    if (group === 'quarter') return iso.replace(/^\d{4}-/, '');
+    var month = Number(iso.slice(5, 7));
+    return MONTHS[month - 1] || iso;
   }
 
   function shortDate(iso) {
@@ -400,6 +411,58 @@
     return { ok: true };
   }
 
+  function sourceFromLive(payload, asOf) {
+    function text(value) { return String(value == null ? '' : value); }
+    function signup(row) {
+      return {
+        name: text(row.name),
+        event: text(row.event || row.eventType),
+        eventType: text(row.eventType || row.event),
+        role: text(row.role || row.task),
+        date: text(row.date).slice(0, 10),
+        start: text(row.start || row.startTime),
+        end: text(row.end || row.endTime),
+        status: text(row.status)
+      };
+    }
+    var roles = (payload && payload.roles) || {};
+    return {
+      example: false,
+      asOf: text((payload && payload.asOf) || asOf).slice(0, 10),
+      attendanceVerified: !!(payload && payload.attendanceVerified),
+      roles: {
+        committeeLeads: [].concat(roles.committeeLeads || []),
+        folderTeam: [].concat(roles.folderTeam || [])
+      },
+      signups: ((payload && payload.signups) || []).map(signup).filter(function (row) { return row.name && row.date; }),
+      companies: ((payload && payload.companies) || []).map(function (row) {
+        return { company: text(row && row.company != null ? row.company : row) };
+      }).filter(function (row) { return row.company; }),
+      owners: ((payload && payload.owners) || []).map(function (row) {
+        return { company: text(row.company), ambassador: text(row.ambassador), claimedAt: text(row.claimedAt) };
+      }),
+      deliveries: ((payload && payload.deliveries) || []).map(function (row) {
+        return {
+          company: text(row.company),
+          status: text(row.status || 'Not started'),
+          assignedTo: text(row.assignedTo),
+          completedOn: text(row.completedOn).slice(0, 10),
+          completedBy: text(row.completedBy)
+        };
+      }),
+      audit: []
+    };
+  }
+
+  function liveRequest(action, password, fields) {
+    var body = { action: action, password: password };
+    Object.keys(fields || {}).forEach(function (key) {
+      if (key === 'email' || key === 'phone' || key === 'token') return;
+      if (fields[key] != null && fields[key] !== '') body[key] = fields[key];
+    });
+    return body;
+  }
+
   function apply(source, state, action) {
     var next = Object.assign({}, state);
     action = action || {};
@@ -420,7 +483,8 @@
     }
     if (action.type === 'menu') next.openMenu = next.openMenu === action.menu ? '' : action.menu;
     if (action.type === 'range') { next.rangeKind = action.rangeKind; next.openMenu = ''; }
-    if (action.type === 'group') next.group = action.group;
+    if (action.type === 'group') { next.group = action.group; next.period = ''; }
+    if (action.type === 'period') next.period = action.assign ? (action.period || '') : (next.period === action.period ? '' : (action.period || ''));
     if (action.type === 'ambassador') next.ambassador = action.assign ? (action.ambassador || '') : (next.ambassador === action.ambassador ? '' : (action.ambassador || ''));
     if (action.type === 'eventType') next.eventType = action.assign ? (action.eventType || '') : (next.eventType === action.eventType ? '' : (action.eventType || ''));
     if (action.type === 'role') next.role = action.assign ? (action.role || '') : (next.role === action.role ? '' : (action.role || ''));
@@ -457,6 +521,9 @@
     eventGroups: eventGroups,
     ownerOf: ownerOf,
     shortDate: shortDate,
+    labelForPeriod: labelForPeriod,
+    sourceFromLive: sourceFromLive,
+    liveRequest: liveRequest,
     ownersIn: ownersIn,
     companiesFor: companiesFor,
     isLead: isLead,
