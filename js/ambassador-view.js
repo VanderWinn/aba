@@ -38,7 +38,7 @@
     if (state.rangeKind === 'last12') return 'Last 12 months';
     if (state.rangeKind === 'last3') return 'Last 3 fiscal years';
     if (state.rangeKind === 'custom') return 'Custom';
-    return 'This fiscal year';
+    return 'This fiscal year (YTD)';
   }
 
   function groupLabel(group) {
@@ -104,7 +104,7 @@
       blocks += checks('Event type', Object.keys(types).map(function (name) { return { name: name, count: Object.keys(types[name]).length }; }), 'data-event-option', state.eventType);
       blocks += checks('Role', Object.keys(roles).map(function (name) { return { name: name, count: roles[name] }; }), 'data-role-option', state.role);
     } else if (page === 'companies') {
-      var coverage = model.ownersIn(source, Object.assign({}, state, { ambassador: '', company: '', folderStatus: '' }));
+      var coverage = model.companiesFor(source, Object.assign({}, state, { ambassador: '', company: '', folderStatus: '' }));
       blocks += checks('Ambassador', countBy(coverage.filter(function (row) { return row.ambassador; }), 'ambassador'), 'data-ambassador-option', state.ambassador);
       blocks += checks('Company', coverage.map(function (row) { return { name: row.company, count: 1 }; }), 'data-company-option', state.company);
       blocks += checks('Coverage', [{ name: 'Uncovered', count: coverage.filter(function (row) { return row.uncovered; }).length }], 'data-folder-option', state.folderStatus);
@@ -171,7 +171,6 @@
       '</div><div class="controls"><div class="dgroup"><span class="lab">Date range</span>' + rangeMenu(state) + '</div>' +
       '<div class="dgroup"><span class="lab">Group by</span>' + groupControl(state) + '</div>' +
       (chips ? '<div class="filter-chips" aria-label="Active filters">' + chips + '</div>' : '') + clear + '</div>' +
-      '<p class="context-line">' + esc(rangeFace(state)) + ' · Grouped by ' + esc(groupLabel(state.group)) + '</p>' +
       (message ? '<p class="no-matches" role="status">' + esc(message) + '</p>' : '') +
       '<div class="body">' + sideFilters(source, state) + '<div class="main' + cols + '" id="content">' + body + '</div></div></div>';
   }
@@ -204,14 +203,19 @@
   }
 
   function companiesPage(source, state, numbers) {
-    var rows = root.ABAAmbassador.ownersIn(source, state);
-    var lead = (source.roles.committeeLeads || []).indexOf(state.actor) !== -1;
+    var model = root.ABAAmbassador;
+    var rows = model.companiesFor(source, state);
+    var lead = model.isLead(source, state.actor);
     var names = [];
     (source.signups || []).forEach(function (row) { if (names.indexOf(row.name) === -1) names.push(row.name); });
-    return '<div class="kpi-row">' +
-      kpi('Uncovered', numbers.uncovered, 'uncovered', 'Directory members with no ambassador owner.', pct(numbers.uncovered, numbers.uncovered + numbers.covered) + ' of directory', 'kpi-renewal') +
-      kpi('Covered', numbers.covered, 'companies', 'Companies that currently have an owner.', pct(numbers.covered, numbers.uncovered + numbers.covered) + ' of directory', 'kpi-net') +
-      '</div>' + card('Directory members', 'Claim an uncovered company. A second claim is rejected. Only a committee lead can reassign.',
+    var scope = numbers.uncovered + numbers.covered;
+    var kpis = lead
+      ? kpi('Uncovered', numbers.uncovered, 'uncovered', 'Directory members with no ambassador owner.', pct(numbers.uncovered, scope) + ' of directory', 'kpi-renewal') +
+        kpi('Covered', numbers.covered, 'covered', 'Companies that currently have an owner.', pct(numbers.covered, scope) + ' of directory', 'kpi-net')
+      : kpi('My companies', numbers.covered, 'mine', 'Companies this person owns.', pct(numbers.covered, scope) + ' of the list', 'kpi-net') +
+        kpi('Uncovered available', numbers.uncovered, 'uncovered', 'Uncovered companies this person can claim.', pct(numbers.uncovered, scope) + ' of the list', 'kpi-renewal');
+    return '<div class="kpi-row">' + kpis +
+      '</div>' + card('Directory members', lead ? 'Every company, with its owner. Reassign is for the committee lead.' : 'Your companies are first. Then uncovered companies you can claim.',
       '<table class="drill-table"><thead><tr><th>Company</th><th>Owner</th><th></th></tr></thead><tbody>' +
       rows.map(function (row) {
         var owner = row.uncovered ? 'Uncovered' : '<button type="button" class="detail-link" data-ambassador-bar="' + esc(row.ambassador) + '">' + esc(row.ambassador) + '</button>';
@@ -245,7 +249,7 @@
         return '<tr><td><button type="button" class="detail-link" data-company-bar="' + esc(row.company) + '">' + esc(row.company) + '</button></td><td>' +
           (row.ambassador ? '<button type="button" class="detail-link" data-ambassador-bar="' + esc(row.ambassador) + '">' + esc(row.ambassador) + '</button>' : 'Uncovered') +
           '</td><td>' + esc(row.assignedTo || '') + '</td><td><button type="button" class="detail-link" data-folder-bar="' + esc(row.status) + '">' + esc(row.status) + '</button></td><td>' +
-          esc(row.completedOn || '') + '</td><td>' + esc(row.completedBy || '') + '</td><td>' +
+          esc(row.completedOn ? root.ABAAmbassador.shortDate(row.completedOn) : '') + '</td><td>' + esc(row.completedBy || '') + '</td><td>' +
           (row.status === 'Delivered' || !canRecord ? '' : '<button type="button" data-deliver="' + esc(row.company) + '">Mark delivered</button>') +
           '</td></tr>';
       }).join('') + '</tbody></table><p class="card-foot"><button type="button" class="detail-link" data-drill="folders">View records</button></p>', '');

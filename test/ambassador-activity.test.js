@@ -117,6 +117,39 @@ test('the folder ambassador is the current owner after a claim and a reassign', 
   assert.equal(moved.completedBy, '');
 });
 
+test('my companies follows the person acting, unless they are the committee lead', () => {
+  const source = fresh();
+  const blake = Object.assign(api.defaultState(), { page: 'companies', actor: 'Blake Placeholder' });
+  const numbers = api.metrics(source, blake);
+  assert.equal(numbers.covered, 1);
+  assert.equal(numbers.uncovered, 3);
+  const shown = api.lists(source, blake, 'companies').rows.map(function (row) { return row[0]; });
+  assert.equal(shown.join('|'), ['Harbor & Co.', 'Northwind Cafe', 'Pine Street Books', 'Elm Goods'].join('|'));
+  assert.equal(api.lists(source, blake, 'mine').rows.length, numbers.covered);
+  assert.equal(api.lists(source, blake, 'uncovered').rows.length, numbers.uncovered);
+  const html = viewApi.render(source, blake, numbers, '');
+  assert.match(html, /My companies/);
+  assert.match(html, /Uncovered available/);
+  assert.equal(html.includes('Riverlight Dental'), false);
+  assert.equal(html.includes('Reassign'), false);
+  const leadState = Object.assign(api.defaultState(), { page: 'companies', actor: 'Avery Sample' });
+  const leadNumbers = api.metrics(source, leadState);
+  assert.equal(leadNumbers.covered, 2);
+  assert.equal(leadNumbers.uncovered, 3);
+  const leadRows = api.lists(source, leadState, 'companies').rows.map(function (row) { return row[0]; });
+  assert.equal(leadRows.join('|'), ['Northwind Cafe', 'Harbor & Co.', 'Pine Street Books', 'Riverlight Dental', 'Elm Goods'].join('|'));
+  assert.equal(api.lists(source, leadState, 'covered').rows.length, leadNumbers.covered);
+  const leadHtml = viewApi.render(source, leadState, leadNumbers, '');
+  assert.match(leadHtml, /Reassign/);
+  assert.match(leadHtml, /Riverlight Dental/);
+  const folders = viewApi.render(source, Object.assign(api.defaultState(), { page: 'folders' }), api.metrics(source, api.defaultState()), '');
+  assert.match(folders, /Nov 2/);
+  assert.equal(folders.includes('2026-11-02'), false);
+  const overview = viewApi.render(source, api.defaultState(), api.metrics(source, api.defaultState()), '');
+  assert.match(overview, /This fiscal year \(YTD\)/);
+  assert.equal(overview.includes('Grouped by'), false);
+});
+
 test('every clickable mark keeps the list equal to the card', () => {
   const source = fresh();
   const base = api.defaultState();
@@ -217,6 +250,14 @@ test('clicking every mark keeps the record list equal to the card', async () => 
     await listMatches('Named credit');
     const overflow = await page.evaluate(function () { return document.documentElement.scrollHeight - window.innerHeight; });
     assert.ok(overflow <= 0, 'page scrolls by ' + overflow);
+    for (const size of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
+      await page.setViewportSize(size);
+      for (const tab of ['overview', 'companies', 'folders']) {
+        await page.click('[data-amb-page="' + tab + '"]');
+        const extra = await page.evaluate(function () { return document.documentElement.scrollHeight - window.innerHeight; });
+        assert.ok(extra <= 0, size.width + 'x' + size.height + ' ' + tab + ' scrolls by ' + extra);
+      }
+    }
   } finally {
     await browser.close();
   }

@@ -189,6 +189,10 @@
     return signupsIn(source, state).filter(function (row) { return row.date >= source.asOf; });
   }
 
+  function isLead(source, actor) {
+    return ((source.roles && source.roles.committeeLeads) || []).indexOf(actor || '') !== -1;
+  }
+
   function ownersIn(source, state) {
     return (source.companies || []).map(function (row) {
       var owner = (source.owners || []).filter(function (item) { return item.company === row.company; })[0] || null;
@@ -199,6 +203,16 @@
       if (state.folderStatus === 'Uncovered' && !row.uncovered) return false;
       return true;
     });
+  }
+
+  function companiesFor(source, state) {
+    if (state.page !== 'companies' || isLead(source, state.actor)) return ownersIn(source, state);
+    var rows = ownersIn(source, Object.assign({}, state, { ambassador: '', folderStatus: '' })).filter(function (row) {
+      return row.uncovered || row.ambassador === state.actor;
+    });
+    if (state.ambassador) rows = rows.filter(function (row) { return row.ambassador === state.ambassador; });
+    if (state.folderStatus === 'Uncovered') rows = rows.filter(function (row) { return row.uncovered; });
+    return rows.filter(function (row) { return !row.uncovered; }).concat(rows.filter(function (row) { return row.uncovered; }));
   }
 
   function deliveryView(source, row) {
@@ -228,7 +242,10 @@
     var events = {};
     shifts.forEach(function (row) { events[eventKey(row)] = true; });
     var upcoming = upcomingIn(source, state);
-    var coverage = ownersIn(source, Object.assign({}, state, { folderStatus: '' }));
+    var personal = state.page === 'companies' && !isLead(source, state.actor);
+    var coverage = personal
+      ? companiesFor(source, Object.assign({}, state, { folderStatus: '', ambassador: '' }))
+      : ownersIn(source, Object.assign({}, state, { folderStatus: '' }));
     var uncovered = coverage.filter(function (row) { return row.uncovered; });
     var covered = coverage.filter(function (row) { return !row.uncovered; });
     var deliveries = deliveriesIn(source, Object.assign({}, state, { folderStatus: state.folderStatus === 'Uncovered' ? '' : state.folderStatus }));
@@ -243,6 +260,7 @@
       attendanceVerified: source.attendanceVerified === true,
       uncovered: uncovered.length,
       covered: covered.length,
+      mine: personal ? covered.length : 0,
       folders: byStatus,
       credited: credited.length,
       teamTotal: deliveries.length
@@ -275,9 +293,15 @@
         return [formatUpcoming(row)];
       }) };
     }
-    if (kind === 'uncovered' || kind === 'companies') {
-      var wanted = kind === 'uncovered' ? ownersIn(source, Object.assign({}, state, { folderStatus: 'Uncovered' })) : ownersIn(source, state);
-      return { title: kind === 'uncovered' ? 'Uncovered companies' : 'Companies', columns: ['Company', 'Owner'], rows: wanted.map(function (row) {
+    if (kind === 'uncovered' || kind === 'companies' || kind === 'mine' || kind === 'covered') {
+      var wanted;
+      if (kind === 'mine') wanted = companiesFor(source, Object.assign({}, state, { page: 'companies', folderStatus: '', ambassador: '' })).filter(function (row) { return !row.uncovered && (!state.company || row.company === state.company); });
+      else if (kind === 'covered') wanted = ownersIn(source, Object.assign({}, state, { folderStatus: '' })).filter(function (row) { return !row.uncovered; });
+      else if (kind === 'uncovered' && state.page === 'companies' && !isLead(source, state.actor)) wanted = companiesFor(source, Object.assign({}, state, { folderStatus: 'Uncovered', ambassador: '' }));
+      else if (kind === 'uncovered') wanted = ownersIn(source, Object.assign({}, state, { folderStatus: 'Uncovered' }));
+      else wanted = state.page === 'companies' ? companiesFor(source, state) : ownersIn(source, state);
+      var title = kind === 'mine' ? 'My companies' : (kind === 'covered' ? 'Covered companies' : (kind === 'uncovered' ? 'Uncovered companies' : 'Companies'));
+      return { title: title, columns: ['Company', 'Owner'], rows: wanted.map(function (row) {
         return [row.company, row.ambassador || 'Uncovered'];
       }) };
     }
@@ -289,7 +313,7 @@
         return true;
       });
       return { title: statusName || (kind === 'credited' ? 'Completed by name' : 'Folder deliveries'), columns: ['Company', 'Ambassador', 'Assigned to', 'Status', 'Completed on', 'Completed by'], rows: deliveries.map(function (row) {
-        return [row.company, row.ambassador || 'Uncovered', row.assignedTo || '', row.status, row.completedOn || '', row.completedBy || ''];
+        return [row.company, row.ambassador || 'Uncovered', row.assignedTo || '', row.status, row.completedOn ? shortDate(row.completedOn) : '', row.completedBy || ''];
       }) };
     }
     return { title: 'Records', columns: [], rows: [] };
@@ -434,6 +458,8 @@
     ownerOf: ownerOf,
     shortDate: shortDate,
     ownersIn: ownersIn,
+    companiesFor: companiesFor,
+    isLead: isLead,
     deliveriesIn: deliveriesIn,
     apply: apply,
     claim: claim,
