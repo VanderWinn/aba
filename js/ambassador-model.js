@@ -68,7 +68,26 @@
     return month >= 7 ? year + 1 : year;
   }
 
+  function isIsoDate(value) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+  }
+
+  function localToday() {
+    var date = new Date();
+    function pad(number) { return (number < 10 ? '0' : '') + number; }
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+  }
+
+  function coerceAsOf(value, fallback) {
+    var primary = String(value || '').slice(0, 10);
+    if (isIsoDate(primary)) return primary;
+    var next = String(fallback || '').slice(0, 10);
+    if (isIsoDate(next)) return next;
+    return localToday();
+  }
+
   function rangeFor(state, asOf) {
+    asOf = coerceAsOf(asOf);
     var fy = fiscalYear(asOf);
     if (state.rangeKind === 'last12') {
       return { start: addDays(asOf, -365), end: asOf, label: 'Last 12 months' };
@@ -197,7 +216,8 @@
   }
 
   function upcomingIn(source, state) {
-    return signupsIn(source, state).filter(function (row) { return row.date >= source.asOf; });
+    var asOf = coerceAsOf(source.asOf);
+    return signupsIn(source, state).filter(function (row) { return row.date >= asOf; });
   }
 
   function isLead(source, actor) {
@@ -428,7 +448,7 @@
     var roles = (payload && payload.roles) || {};
     return {
       example: false,
-      asOf: text((payload && payload.asOf) || asOf).slice(0, 10),
+      asOf: coerceAsOf((payload && payload.asOf) || asOf),
       attendanceVerified: !!(payload && payload.attendanceVerified),
       roles: {
         committeeLeads: [].concat(roles.committeeLeads || []),

@@ -64,6 +64,20 @@ test('two shifts at one event count as one event and two shifts', () => {
   assert.equal(folders.slice(0, noteAt).lastIndexOf('<p') < folders.lastIndexOf('class="tip"', noteAt), true);
 });
 
+test('a bad asOf falls back to a real date instead of throwing', () => {
+  const live = api.sourceFromLive({ asOf: 'function (', signups: [], roles: { committeeLeads: [], folderTeam: [] } });
+  assert.match(live.asOf, /^\d{4}-\d{2}-\d{2}$/);
+  assert.notEqual(live.asOf.slice(0, 8), 'function');
+  const range = api.rangeFor({ rangeKind: 'last12' }, 'function (');
+  assert.match(range.start, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(range.end, /^\d{4}-\d{2}-\d{2}$/);
+  const source = fresh();
+  source.asOf = 'function (';
+  assert.doesNotThrow(function () {
+    api.metrics(source, Object.assign(api.defaultState(), { rangeKind: 'last12' }));
+  });
+});
+
 test('two ambassadors cannot claim the same company, including at the same time', async () => {
   const source = fresh();
   const lock = api.makeLock();
