@@ -1101,6 +1101,11 @@
         rows.push(memberLine(row, 'new', joined));
         return;
       }
+      if (mode === 'lost') {
+        if (!lost || lost < start || lost > end) return;
+        rows.push(memberLine(row, 'lost', joined));
+        return;
+      }
       if (mode === 'changes') {
         if (joined && joined >= start && joined <= end) rows.push(memberLine(row, 'new', joined));
         if (lost && lost >= start && lost <= end) rows.push(memberLine(row, 'lost', lost));
@@ -1141,12 +1146,12 @@
     }
     if (kind === 'businesses') {
       var wanted = (view.selectedBusinessTypes || []);
-      var bizMode = view.flow === 'new' ? 'joined' : 'active';
+      var bizMode = view.flow === 'new' ? 'joined' : (view.flow === 'lost' ? 'lost' : 'active');
       var bizRows = memberRecords(directory, view, { start: range.start, end: range.end, useFlow: true }, bizMode).map(function (row) {
         return { company: row.company, category: row.category, joined: row.date };
       });
       bizRows.sort(function (a, b) { return a.company < b.company ? -1 : a.company > b.company ? 1 : 0; });
-      var bizTitle = wanted.length === 1 ? wanted[0] + ' members' : 'Active member businesses';
+      var bizTitle = wanted.length === 1 ? wanted[0] + ' members' : (view.flow === 'lost' ? 'Cancelled members' : 'Active member businesses');
       return {
         title: bizTitle,
         kind: kind,

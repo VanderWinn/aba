@@ -186,7 +186,12 @@ function checkState(state, label) {
   assert.equal(members.length, view.members.value, label + ' members');
   assert.equal(joined.length, view.newMembers.value, label + ' new');
   assert.equal(flowOf(changes), view.net.value, label + ' net');
-  assert.equal(businesses.length, view.flow === 'new' ? view.newMembers.value : view.members.value, label + ' businesses');
+  var expectedBusinesses = view.members.value;
+  if (view.flow === 'new') expectedBusinesses = view.newMembers.value;
+  if (view.flow === 'lost') {
+    expectedBusinesses = (view.businessTypes || []).reduce(function (sum, row) { return sum + (row.count || 0); }, 0);
+  }
+  assert.equal(businesses.length, expectedBusinesses, label + ' businesses');
   assert.equal(events.length, view.events.value, label + ' events');
   assert.equal(visits.length, view.attendance.value, label + ' visits');
   assert.equal(noshows.length, view.noShows.noShows, label + ' no-shows');
