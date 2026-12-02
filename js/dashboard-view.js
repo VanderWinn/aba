@@ -1360,7 +1360,8 @@ function stepControl(step, enabled, compact, attrs) {
       if (bw > 0) parts.push('<rect x="' + labelW + '" y="' + y + '" width="' + Math.max(bw, 2).toFixed(1) + '" height="' + (showPrior ? Math.max(8, barH - 5) : barH) + '" rx="2" fill="#3F768B"' + dim + stroke + '><title>' + escapeHtml(row.name) + ' ' + row.value + '</title></rect>');
       parts.push('<text x="' + (labelW + Math.max(bw, priorW, 2) + 6).toFixed(1) + '" y="' + cy + '" text-anchor="start" font-size="12" font-weight="700" fill="#243033" font-family="Montserrat, Raleway, sans-serif"' + dim + '>' + row.value + (showPrior ? '<tspan data-prior="1" fill="' + MUTED + '" font-weight="650"> · ' + priorValue + '</tspan>' : '') + '</text></g>');
     });
-    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Members by business type">' + parts.join('') + '</svg>';
+    var chartLabel = view && view.flow === 'lost' ? 'Cancelled members by business type' : (view && view.flow === 'new' ? 'New members by business type' : 'Members by business type');
+    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + chartLabel + '">' + parts.join('') + '</svg>';
   }
 
   function membershipComboKey(view) {
@@ -1454,13 +1455,19 @@ function stepControl(step, enabled, compact, attrs) {
     return '<p class="kpi-num tone-' + tone + '">' + text + '</p>';
   }
 
+  function businessTypeScope(view) {
+    if (view.flow === 'lost') return '<p class="period-tag">Cancelled members in this period</p>';
+    if (view.flow === 'new') return '<p class="period-tag">New members in this period</p>';
+    return '';
+  }
+
   function membership(view) {
     return '<div class="detail-grid">' +
       card('Active member businesses', 'Members', numberBlock(String(view.members.value), 'flat') + periodTag(view.members), ' card-members kpi-members', 'members', 'View the member list') +
       card('New members', 'New Members', numberBlock(String(view.newMembers.value), view.newMembers.tone), ' kpi-members', 'newMembers', 'View who joined') +
       card('Net membership change', 'Net Gain', numberBlock(signed(view.net.value), view.net.tone), ' kpi-net', 'changes', 'View membership change') +
       card('Member gains and losses', 'Membership combo', '<div class="chart-slot" data-chart="combo">' + membershipCombo(view) + '</div>' + membershipComboKey(view), ' card-gains', 'changes', 'View the member list') +
-      (businessTypeRows(view).length || (view.compareYear && view.businessTypesPriorReady) ? card('Members by business type', 'Members by business type', '<div class="chart-slot" data-chart="types">' + businessTypeBars(view) + '</div>' + (view.compareYear ? (view.businessTypesPriorReady ? priorLegend('', 'This period', TEAL, true, true) : '<p class="prior-missing">No prior-year data</p>') : ''), ' card-types', 'businesses', 'View the member list') : '') +
+      (businessTypeRows(view).length || (view.compareYear && view.businessTypesPriorReady) ? card('Members by business type', 'Members by business type', businessTypeScope(view) + '<div class="chart-slot" data-chart="types">' + businessTypeBars(view) + '</div>' + (view.compareYear ? (view.businessTypesPriorReady ? priorLegend('', 'This period', TEAL, true, true) : '<p class="prior-missing">No prior-year data</p>') : ''), ' card-types', 'businesses', 'View the member list') : '') +
       '</div>';
   }
 

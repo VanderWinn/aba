@@ -476,7 +476,7 @@ test('cancelled members keep the business type card and group by their categorie
   assert.match(card, /<h2 class="ttl">Members by business type/);
   assert.equal((card.match(/<h2 /g) || []).length, 1);
   assert.match(card, /data-chart="types"/);
-  assert.equal(card.includes('Cancelled'), false);
+  assert.match(card, /Cancelled members in this period/);
   function barCount(name) {
     const needle = 'data-business-type="' + name + '"';
     const at = card.indexOf(needle);
@@ -513,4 +513,147 @@ test('cancelled members keep the business type card and group by their categorie
   const openCard = openHtml.slice(openAt, openHtml.indexOf('</section>', openAt));
   assert.equal(openCard.includes('data-business-type="Fitness"'), true);
   assert.equal(openCard.includes('data-business-type="Contractors"'), false);
+  assert.equal(openCard.includes('Cancelled members in this period'), false);
+});
+
+test('June 2026 period-end cancellations keep business types for live roster rows', () => {
+  const cats = ['Restaurants', 'Contractors', 'Marketing', 'Legal Services', 'Fitness'];
+  const roster = [];
+  for (let i = 0; i < 112; i++) {
+    const joined = i === 0 ? '2026-01-15' : (i === 1 ? '2026-03-12' : '2018-04-01');
+    const row = {
+      company_name: 'Member ' + String(i + 1).padStart(3, '0'),
+      status: 'Deactivated',
+      join_date: joined + 'T00:00:00.000Z',
+      category: cats[i % cats.length]
+    };
+    if (i % 4 === 0) row.lost_date = '2026-06-30T04:00:00.000Z';
+    else if (i % 4 === 1) row.deactivation_date = '2026-06-30';
+    else if (i % 4 === 2) {
+      row.status = 'Cancelled';
+      row.endDate = '06/30/2026';
+    } else {
+      row.status = 'Lapsed';
+      row.paidThrough = '2026-06-30';
+    }
+    roster.push(row);
+  }
+  roster.push(
+    { company_name: 'Prior Restaurant', status: 'Deactivated', join_date: '2016-02-01', lost_date: '2025-06-30', category: 'Restaurants' },
+    { company_name: 'Prior Contractor', status: 'Deactivated', join_date: '2015-05-01', lostDate: '2025-06-30T00:00:00.000Z', category: 'Contractors' },
+    { company: 'Prior Marketing', status: 'Deactivated', joinDate: '2014-08-01', deactivation_date: '2025-06-30', category: 'Marketing' }
+  );
+  const directory = directoryApi.fromLive({ roster: roster });
+  assert.equal(directory.membership.length, 115);
+  assert.equal(directory.membership.filter(function (row) { return row.lost === '2026-06-30'; }).length, 112);
+  const dashboard = sandbox.ABADashboardData.normalize({
+    example: false,
+    asOf: '2026-12-02',
+    openings: [{ date: '2024-12-31', audience: 'Member', eventType: 'Lunch & Learn', count: 110 }],
+    changes: [
+      { date: '2026-01-15', audience: 'Member', eventType: 'Lunch & Learn', joins: 1, losses: 0 },
+      { date: '2026-03-12', audience: 'Member', eventType: 'Lunch & Learn', joins: 1, losses: 0 },
+      { date: '2026-06-30', audience: 'Member', eventType: 'Lunch & Learn', joins: 0, losses: 112 }
+    ],
+    events: [{ id: 'old', date: '2025-06-10', type: 'Lunch & Learn' }],
+    businessTypes: []
+  });
+  const june = '2026-06-01:2026-06-30';
+  const state = Object.assign({}, dash.defaultState(dashboard), {
+    page: 'membership',
+    rangeKind: 'last12',
+    group: 'month',
+    bucket: june,
+    flow: 'lost',
+    compareYear: true
+  });
+  const view = dash.compute(dashboard, state, directory);
+  assert.equal(view.members.value, 0);
+  assert.equal(view.members.tag, 'as of Jun 30, 2026');
+  assert.equal(view.newMembers.value, 0);
+  assert.equal(view.net.value, -112);
+  function gain(start) {
+    return (view.gains || []).filter(function (bar) { return bar.start === start; })[0];
+  }
+  assert.equal(view.openingActive, 110);
+  assert.equal(gain('2026-01-01').active, 111);
+  assert.equal(gain('2026-01-01').joins, 1);
+  assert.equal(gain('2026-02-01').active, 111);
+  assert.equal(gain('2026-03-01').active, 112);
+  assert.equal(gain('2026-03-01').joins, 1);
+  assert.equal(gain('2026-05-01').active, 112);
+  assert.equal(gain('2026-05-01').losses, 0);
+  assert.equal(gain('2026-06-01').active, 0);
+  assert.equal(gain('2026-06-01').losses, 112);
+  assert.equal(gain('2026-06-01').joins, 0);
+  assert.equal(gain('2026-12-01').active, 0);
+  function countOf(rows, label) {
+    const found = (rows || []).filter(function (row) { return (row.label || row.category) === label; })[0];
+    return found ? found.count : 0;
+  }
+  assert.equal(countOf(view.businessTypes, 'Restaurants'), 23);
+  assert.equal(countOf(view.businessTypes, 'Contractors'), 23);
+  assert.equal(countOf(view.businessTypes, 'Marketing'), 22);
+  assert.equal(countOf(view.businessTypes, 'Legal Services'), 22);
+  assert.equal(countOf(view.businessTypes, 'Fitness'), 22);
+  assert.equal(view.businessTypes.reduce(function (sum, row) { return sum + row.count; }, 0), 112);
+  assert.equal(countOf(view.businessTypesPrior, 'Restaurants'), 1);
+  assert.equal(countOf(view.businessTypesPrior, 'Contractors'), 1);
+  assert.equal(countOf(view.businessTypesPrior, 'Marketing'), 1);
+  assert.equal(countOf(view.businessTypesPrior, 'Legal Services'), 0);
+  assert.equal(countOf(view.businessTypesPrior, 'Fitness'), 0);
+  const html = sandbox.ABADashboardView.render(Object.assign({}, view, {
+    mobile: false,
+    documents: { extras: [] },
+    ui: {}
+  }));
+  const cardAt = html.indexOf('class="card card-types"');
+  assert.ok(cardAt !== -1);
+  const card = html.slice(cardAt, html.indexOf('</section>', cardAt));
+  assert.match(card, /<h2 class="ttl">Members by business type/);
+  assert.match(card, /Cancelled members in this period/);
+  assert.match(card, /aria-label="Cancelled members by business type"/);
+  assert.match(card, /data-chart="types"/);
+  ['Restaurants', 'Contractors', 'Marketing', 'Legal Services', 'Fitness'].forEach(function (name) {
+    assert.ok(card.indexOf('data-business-type="' + name + '"') !== -1, name);
+  });
+  const listed = directoryApi.drill(directory, 'businesses', view);
+  assert.equal(listed.title, 'Cancelled members');
+  assert.equal(listed.rows.length, 112);
+  const listedNames = {};
+  listed.rows.forEach(function (row) { listedNames[row.category] = (listedNames[row.category] || 0) + 1; });
+  assert.equal(listedNames.Restaurants, 23);
+  assert.equal(listedNames.Contractors, 23);
+  assert.equal(listedNames.Marketing, 22);
+  assert.equal(listedNames['Legal Services'], 22);
+  assert.equal(listedNames.Fitness, 22);
+  const changes = directoryApi.drill(directory, 'changes', view);
+  const lostRows = changes.rows.filter(function (row) { return row.status === 'lost'; });
+  assert.equal(lostRows.length, 112);
+  assert.equal(view.net.value, -lostRows.length);
+
+  const undated = [];
+  for (let i = 0; i < 112; i++) {
+    undated.push({
+      company_name: 'Ledger ' + String(i + 1).padStart(3, '0'),
+      status: 'Deactivated',
+      join_date: i === 0 ? '2026-01-15' : (i === 1 ? '2026-03-12' : '2018-04-01'),
+      category: cats[i % cats.length]
+    });
+  }
+  const ledgerDirectory = directoryApi.fromLive({ roster: undated });
+  assert.equal(ledgerDirectory.membership.every(function (row) { return !row.lost; }), true);
+  const ledgerView = dash.compute(dashboard, state, ledgerDirectory);
+  assert.equal(ledgerDirectory.membership.every(function (row) { return row.lost === '2026-06-30'; }), true);
+  assert.equal(ledgerView.members.value, 0);
+  assert.equal(ledgerView.net.value, -112);
+  assert.equal(ledgerView.businessTypes.reduce(function (sum, row) { return sum + row.count; }, 0), 112);
+  assert.equal(countOf(ledgerView.businessTypes, 'Restaurants'), 23);
+  const ledgerHtml = sandbox.ABADashboardView.render(Object.assign({}, ledgerView, {
+    mobile: false,
+    documents: { extras: [] },
+    ui: {}
+  }));
+  assert.ok(ledgerHtml.indexOf('class="card card-types"') !== -1);
+  assert.equal(directoryApi.drill(ledgerDirectory, 'businesses', ledgerView).rows.length, 112);
 });

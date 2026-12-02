@@ -1006,7 +1006,13 @@
   }
 
   function categoriesOf(row) {
-    var value = row && (row.categories != null ? row.categories : row.category);
+    var value = '';
+    if (row) {
+      if (row.categories != null) value = row.categories;
+      else if (row.category != null) value = row.category;
+      else if (row.business_type != null) value = row.business_type;
+      else if (row.businessType != null) value = row.businessType;
+    }
     var parts = Array.isArray(value) ? value : String(value || '').split(';');
     var out = [];
     parts.forEach(function (part) {
@@ -1351,6 +1357,97 @@
     return list;
   }
 
+  function isoLoose(value) {
+    if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+    var text = String(value == null ? '' : value).trim();
+    var iso = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return iso[1] + '-' + iso[2] + '-' + iso[3];
+    var us = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (!us) return '';
+    function pad(part) { return part.length === 1 ? '0' + part : part; }
+    return us[3] + '-' + pad(us[1]) + '-' + pad(us[2]);
+  }
+
+  function firstIso(row, names) {
+    var i;
+    for (i = 0; i < names.length; i++) {
+      var iso = isoLoose(row && row[names[i]]);
+      if (iso) return iso;
+    }
+    return '';
+  }
+
+  function rosterCompany(row) {
+    var names = ['company', 'company_name', 'companyName', 'business', 'organization'];
+    var i;
+    for (i = 0; i < names.length; i++) {
+      var text = String(row && row[names[i]] || '').trim();
+      if (text) return text;
+    }
+    return '';
+  }
+
+  function cancelledStatus(value) {
+    var status = String(value || '').trim().toLowerCase().replace(/[\s-]+/g, ' ');
+    return status === 'deactivated' || status === 'cancelled' || status === 'canceled' || status === 'inactive' || status === 'lapsed' || status === 'expired';
+  }
+
+  function lossDate(row) {
+    var explicit = firstIso(row, [
+      'lostDate', 'lost_date', 'lost',
+      'deactivationDate', 'deactivation_date', 'deactivated_date', 'date_deactivated',
+      'cancellation_date', 'cancelled_date', 'canceled_date', 'cancelDate', 'cancel_date'
+    ]);
+    if (explicit) return explicit;
+    var status = String(row && row.status || '').trim().toLowerCase();
+    if (status === 'active' || status === 'current' || status === 'member') return '';
+    return firstIso(row, ['endDate', 'end_date', 'expiration', 'expirationDate', 'expiration_date', 'paidThrough', 'paid_through', 'paid_thru']);
+  }
+
+  function reconcileLosses(directory, data) {
+    if (!directory || !directory.membership || !data) return;
+    var undated = [];
+    directory.membership.forEach(function (row, index) {
+      if (!row || row.lost) return;
+      if (!cancelledStatus(row.statusText || row.status)) return;
+      undated.push({ row: row, index: index });
+    });
+    if (!undated.length) return;
+    var explained = {};
+    directory.membership.forEach(function (row) {
+      if (!row || !row.lost || (row.audience && row.audience !== 'Member')) return;
+      explained[row.lost] = (explained[row.lost] || 0) + 1;
+    });
+    var losses = [];
+    (data.changes || []).forEach(function (row) {
+      if (!row || !row.date || (row.audience && row.audience !== 'Member')) return;
+      var n = Number(row.losses) || 0;
+      var used = explained[row.date] || 0;
+      var take = n > used ? n - used : 0;
+      explained[row.date] = used + take;
+      var i;
+      for (i = 0; i < take; i++) losses.push(row.date);
+    });
+    if (losses.length !== undated.length) return;
+    losses.sort();
+    undated.sort(function (a, b) {
+      var aj = a.row.joined || '';
+      var bj = b.row.joined || '';
+      if (aj < bj) return -1;
+      if (aj > bj) return 1;
+      var ac = a.row.company || '';
+      var bc = b.row.company || '';
+      if (ac < bc) return -1;
+      if (ac > bc) return 1;
+      return a.index - b.index;
+    });
+    var paired = directory.businesses && directory.businesses.length === directory.membership.length;
+    undated.forEach(function (item, index) {
+      item.row.lost = losses[index];
+      if (paired && directory.businesses[item.index]) directory.businesses[item.index].lost = losses[index];
+    });
+  }
+
   function fromLive(payload) {
     payload = payload || {};
     var attendance = [];
@@ -1375,10 +1472,11 @@
       attendance.push(copy);
     });
     var people = consolidatePeople(attendance);
-    var membership = (payload.roster || []).map(function (row) {
-      var company = String(row.company || '').trim();
+    var rosterRows = payload.roster || payload.membershipRoster || [];
+    if (!Array.isArray(rosterRows)) rosterRows = [];
+    var membership = rosterRows.map(function (row) {
+      var company = rosterCompany(row);
       if (!company) return null;
-      var deactivated = String(row.status || '').toLowerCase() === 'deactivated';
       var categories = categoriesOf(row);
       return {
         name: '',
@@ -1388,12 +1486,8 @@
         categories: categories,
         email: String(row.email || ''),
         statusText: String(row.status || ''),
-        joined: row.joinDate || row.join_date || '',
-        lost: (function () {
-          var dated = row.lostDate || row.lost_date || '';
-          if (/^\d{4}-\d{2}-\d{2}$/.test(String(dated))) return String(dated).slice(0, 10);
-          return deactivated ? '1970-01-01' : '';
-        })()
+        joined: firstIso(row, ['joinDate', 'join_date', 'joined', 'date_joined', 'startDate', 'start_date']),
+        lost: lossDate(row)
       };
     }).filter(Boolean);
     var businesses = membership.map(function (row) {
@@ -1423,6 +1517,7 @@
     COMPANIES: COMPANIES,
     build: build,
     fromLive: fromLive,
+    reconcileLosses: reconcileLosses,
     peopleForCompanies: peopleForCompanies,
     attendanceRows: attendanceRows,
     withContacts: withContacts,
