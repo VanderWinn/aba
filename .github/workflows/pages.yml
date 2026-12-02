@@ -27,12 +27,14 @@ jobs:
 
       - name: Collect site files
         run: |
-          mkdir -p _site/css _site/js _site/data _site/assets _site/dashboard _site/ambassadors
-          cp index.html portal.json docs.json .nojekyll _site/
+          mkdir -p _site/css _site/js/vendor _site/data _site/assets _site/dashboard _site/ambassadors
+          cp CNAME index.html portal.json docs.json .nojekyll _site/
           cp dashboard/index.html _site/dashboard/
           cp ambassadors/index.html _site/ambassadors/
+          cp -a hospitality _site/hospitality
           cp css/styles.css css/portal.css css/dashboard.css css/ambassadors.css _site/css/
           cp js/config.js js/portal.js js/portal-page.js js/dashboard-model.js js/dashboard-data.js js/dashboard-directory.js js/dashboard-view.js js/dashboard-page.js js/ambassador-model.js js/ambassador-view.js js/ambassador-page.js _site/js/
+          cp js/vendor/xlsx.min.js _site/js/vendor/
           cp data/seed.json _site/data/
           cp assets/aba-logo.png assets/favicon.ico assets/favicon-32.png assets/favicon-180.png _site/assets/
 
@@ -40,14 +42,25 @@ jobs:
         run: |
           short="${GITHUB_SHA:0:7}"
           test -n "$short"
-          sed -i "s/__ASSET_VERSION__/${short}/g" _site/index.html _site/dashboard/index.html _site/ambassadors/index.html
+          sed -i "s/__ASSET_VERSION__/${short}/g" _site/index.html _site/dashboard/index.html _site/ambassadors/index.html _site/hospitality/index.html
           grep -q "css/portal.css?v=${short}" _site/index.html
           grep -q "js/portal.js?v=${short}" _site/index.html
           grep -q "css/dashboard.css?v=${short}" _site/dashboard/index.html
           grep -q "js/dashboard-page.js?v=${short}" _site/dashboard/index.html
           grep -q "css/ambassadors.css?v=${short}" _site/ambassadors/index.html
           grep -q "js/ambassador-page.js?v=${short}" _site/ambassadors/index.html
-          if grep -q '__ASSET_VERSION__' _site/index.html _site/dashboard/index.html _site/ambassadors/index.html; then
+          grep -q "css/styles.css?v=${short}" _site/hospitality/index.html
+          grep -q "js/catalog.js?v=${short}" _site/hospitality/index.html
+          grep -q "js/config.js?v=${short}" _site/hospitality/index.html
+          grep -q "js/app.js?v=${short}" _site/hospitality/index.html
+          grep -q "https://aba.vanderwinn.com/" _site/hospitality/home/index.html
+          grep -q "https://aba.vanderwinn.com/dashboard/" _site/hospitality/home/dashboard.html
+          grep -qx "aba.vanderwinn.com" _site/CNAME
+          if grep -R -q "vanderwinn.github.io/aba" _site; then
+            echo "Old GitHub Pages URL is still in the published site"
+            exit 1
+          fi
+          if grep -q '__ASSET_VERSION__' _site/index.html _site/dashboard/index.html _site/ambassadors/index.html _site/hospitality/index.html; then
             echo "Asset version placeholder was not replaced"
             exit 1
           fi

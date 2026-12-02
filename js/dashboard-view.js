@@ -515,7 +515,7 @@ function stepControl(step, enabled, compact, attrs) {
   }
 
   function docbar(view) {
-    var signup = 'https://vanderwinn.github.io/aba-hospitality-signup/';
+    var signup = '../hospitality/';
     var badge = view.example ? '<span class="example-badge">Example data</span>' : '';
     var mark = '<a class="mark" href="https://adabusinessassociation.com/" target="_blank" rel="noopener noreferrer" aria-label="Ada Business Association website">' +
       '<img src="../assets/aba-logo.png" alt="Ada Business Association website"></a>';
@@ -525,7 +525,7 @@ function stepControl(step, enabled, compact, attrs) {
       badge + '</div><nav class="topnav" aria-label="Portal">' +
       '<button type="button" data-page="overview"' + onDash + '>Dashboard</button>' +
       '<a class="nav-link" href="../ambassadors/">Ambassadors</a>' +
-      '<a class="nav-link" href="' + signup + '" target="_blank" rel="noopener noreferrer">Hospitality Sign-Up</a>' +
+      '<a class="nav-link" href="' + signup + '">Hospitality Sign-Up</a>' +
       documentsMenu(view) + '</nav></header>';
   }
 
