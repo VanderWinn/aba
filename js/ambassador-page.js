@@ -234,6 +234,7 @@
     var node = event.target;
     var action = null;
     if (node.hasAttribute('data-range')) action = { type: 'range', rangeKind: node.getAttribute('data-range') };
+    if (node.hasAttribute('data-ambassador-select')) action = { type: 'ambassador', ambassador: node.value, assign: true };
     if (node.hasAttribute('data-ambassador-option')) action = { type: 'ambassador', ambassador: node.checked ? node.getAttribute('data-ambassador-option') : '', assign: true };
     if (node.hasAttribute('data-event-option')) action = { type: 'eventType', eventType: node.checked ? node.getAttribute('data-event-option') : '', assign: true };
     if (node.hasAttribute('data-role-option')) action = { type: 'role', role: node.checked ? node.getAttribute('data-role-option') : '', assign: true };

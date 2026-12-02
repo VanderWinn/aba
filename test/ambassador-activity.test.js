@@ -42,11 +42,25 @@ test('two shifts at one event count as one event and two shifts', () => {
   const html = viewApi.render(source, api.defaultState(), api.metrics(source, api.defaultState()), '');
   assert.match(html, /Events Worked is omitted/);
   assert.equal(html.includes('scope-note'), false);
-  assert.equal(html.includes('<select'), false);
+  assert.match(html, /<select[^>]*data-ambassador-select/);
+  assert.match(html, />All ambassadors</);
+  assert.match(html, /value="Avery Sample"/);
+  assert.match(html, /value="Blake Placeholder"/);
+  assert.match(html, /value="Drew Fictitious"/);
+  assert.equal(html.includes('value="Casey Demo"'), false);
+  assert.equal(html.includes('data-ambassador-option'), false);
+  assert.equal(html.includes('class="h">Ambassador'), false);
+  assert.equal(html.includes('data-event-bar'), false);
+  assert.equal(html.includes('Set-Up + Clean-Up'), false);
   assert.match(html, /class="pseg"/);
   assert.match(html, /class="side"/);
-  assert.match(html, /Set-Up \+ Clean-Up/);
-  assert.match(html, /Wed Dec 9 · 4:30–6:30 PM · Blake Placeholder · Networking Ambassador/);
+  assert.match(html, /class="amb-board"/);
+  assert.match(html, /class="agenda"/);
+  assert.match(html, /class="agenda-date">Wed Dec 9</);
+  assert.match(html, /class="agenda-time">4:30–6:30 PM</);
+  assert.match(html, /class="agenda-name">Blake Placeholder</);
+  assert.match(html, /class="agenda-role">Networking Ambassador</);
+  assert.equal((html.match(/<section class="card/g) || []).length, 6);
   assert.match(html, /data-period="2026-11"/);
   assert.equal(html.replace(/data-period="[^"]*"/g, '').includes('2026-11'), false);
   assert.equal(html.includes('Folder status'), false);
@@ -56,9 +70,23 @@ test('two shifts at one event count as one event and two shifts', () => {
   assert.match(folders, /Assigned to/);
   assert.match(folders, /Casey Demo/);
   assert.equal(folders.includes('>Role<'), false);
+  const picked = viewApi.render(source, Object.assign(api.defaultState(), { ambassador: 'Blake Placeholder' }), api.metrics(source, Object.assign(api.defaultState(), { ambassador: 'Blake Placeholder' })), '');
+  assert.match(picked, /value="Blake Placeholder" selected/);
+  assert.match(picked, /agenda-row is-on/);
+  assert.match(picked, /agenda-name">Blake Placeholder/);
+  assert.equal(picked.includes('agenda-name">Avery Sample'), false);
+  const quiet = viewApi.render(source, Object.assign(api.defaultState(), { ambassador: 'Avery Sample' }), api.metrics(source, Object.assign(api.defaultState(), { ambassador: 'Avery Sample' })), '');
+  assert.match(quiet, /None in this range/);
+  assert.equal(quiet.includes('agenda-row'), false);
   const companies = viewApi.render(source, Object.assign(api.defaultState(), { page: 'companies' }), api.metrics(source, api.defaultState()), '');
   assert.equal(companies.includes('Event type'), false);
   assert.equal(companies.includes('>Role<'), false);
+  assert.match(companies, /data-ambassador-select/);
+  assert.match(companies, />All ambassadors</);
+  assert.equal(companies.includes('class="h">Ambassador'), false);
+  const companyFolders = viewApi.render(source, Object.assign(api.defaultState(), { page: 'folders' }), api.metrics(source, Object.assign(api.defaultState(), { page: 'folders' })), '');
+  assert.match(companyFolders, /data-ambassador-select/);
+  assert.equal(companyFolders.includes('class="h">Ambassador'), false);
   const noteAt = folders.indexOf('The folder delivery team is not named yet');
   assert.ok(noteAt > folders.lastIndexOf('class="tip"', noteAt));
   assert.equal(folders.slice(0, noteAt).lastIndexOf('<p') < folders.lastIndexOf('class="tip"', noteAt), true);
@@ -276,6 +304,31 @@ test('clicking every mark keeps the record list equal to the card', async () => 
     }, portal.passwordSha256);
     await page.goto('http://127.0.0.1:8766/ambassadors/?example=1', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.example-badge');
+    const fitted = await page.evaluate(function () {
+      const amb = document.getElementById('amb');
+      const style = getComputedStyle(amb);
+      const offenders = [];
+      document.querySelectorAll('.card, .agenda-row, .amb-select, .card-foot, .side .check').forEach(function (el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        if (rect.bottom > window.innerHeight + 1 || rect.right > window.innerWidth + 1 || rect.top < -1) {
+          offenders.push(el.className + ' bottom=' + Math.round(rect.bottom));
+        }
+      });
+      return { overflow: style.overflowY, offenders: offenders };
+    });
+    assert.notEqual(fitted.overflow, 'hidden');
+    assert.deepEqual(fitted.offenders, []);
+    const optionText = await page.locator('[data-ambassador-select] option').allTextContents();
+    assert.deepEqual(optionText, ['All ambassadors', 'Avery Sample', 'Blake Placeholder', 'Drew Fictitious']);
+    assert.equal(await page.locator('[data-event-bar]').count(), 0);
+    assert.equal(await page.locator('.agenda-row').count(), 1);
+    await page.selectOption('[data-ambassador-select]', 'Blake Placeholder');
+    await page.waitForSelector('.filter-chip');
+    assert.equal(await page.locator('[data-ambassador-select]').inputValue(), 'Blake Placeholder');
+    assert.equal(await page.locator('.agenda-row').count(), 1);
+    await page.selectOption('[data-ambassador-select]', '');
+    await page.waitForSelector('.filter-chip', { state: 'detached' });
     async function listMatches(label) {
       const card = page.locator('.card-kpi', { hasText: label }).first();
       const num = Number((await card.locator('.kpi-num').innerText()).trim());
@@ -323,6 +376,13 @@ test('clicking every mark keeps the record list equal to the card', async () => 
         await page.click('[data-amb-page="' + tab + '"]');
         const extra = await page.evaluate(function () { return document.documentElement.scrollHeight - window.innerHeight; });
         assert.ok(extra <= 0, size.width + 'x' + size.height + ' ' + tab + ' scrolls by ' + extra);
+        const cut = await page.evaluate(function () {
+          return Array.from(document.querySelectorAll('.card, .amb-select, .card-foot')).filter(function (el) {
+            const rect = el.getBoundingClientRect();
+            return rect.height > 0 && (rect.bottom > window.innerHeight + 1 || rect.top < -1);
+          }).map(function (el) { return el.className; });
+        });
+        assert.deepEqual(cut, [], size.width + 'x' + size.height + ' ' + tab);
       }
     }
   } finally {
@@ -368,7 +428,8 @@ test('live mode posts the checked actions and renders no email', async () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) });
     });
     await page.goto('http://127.0.0.1:8766/ambassadors/', { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('text=Avery Sample');
+    await page.waitForSelector('[data-ambassador-select]');
+    await page.locator('.pl', { hasText: 'Avery Sample' }).waitFor();
     const text = await page.locator('body').innerText();
     assert.equal(text.includes('@'), false);
     assert.equal(await page.locator('.example-badge').count(), 0);

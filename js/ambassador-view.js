@@ -86,13 +86,43 @@
     return Object.keys(counts).map(function (name) { return { name: name, count: counts[name] }; });
   }
 
+  function byName(rows) {
+    return rows.slice().sort(function (a, b) { return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0); });
+  }
+
+  function ambassadorChoices(source, state) {
+    var model = root.ABAAmbassador;
+    var page = state.page;
+    var rows;
+    if (page === 'companies') {
+      var coverage = model.companiesFor(source, Object.assign({}, state, { ambassador: '', company: '', folderStatus: '' }));
+      rows = countBy(coverage.filter(function (row) { return row.ambassador; }), 'ambassador');
+    } else if (page === 'folders') {
+      var deliveries = model.deliveriesIn(source, Object.assign({}, state, { ambassador: '', company: '', folderStatus: '' }));
+      rows = countBy(deliveries.filter(function (row) { return row.ambassador; }), 'ambassador');
+    } else {
+      rows = countBy(model.signupsIn(source, Object.assign({}, state, { ambassador: '', eventType: '', role: '' })), 'name');
+    }
+    return byName(rows);
+  }
+
+  function ambassadorSelect(source, state) {
+    var selected = state.ambassador || '';
+    var rows = ambassadorChoices(source, state);
+    if (selected && !rows.some(function (row) { return row.name === selected; })) rows = byName(rows.concat([{ name: selected, count: 0 }]));
+    var options = '<option value="">All ambassadors</option>' + rows.map(function (row) {
+      return '<option value="' + esc(row.name) + '"' + (selected === row.name ? ' selected' : '') + '>' + esc(row.name) + '</option>';
+    }).join('');
+    return '<div class="dgroup"><label class="lab" for="ambassador-filter">Ambassador</label>' +
+      '<select id="ambassador-filter" class="amb-select" data-ambassador-select aria-label="Ambassador">' + options + '</select></div>';
+  }
+
   function sideFilters(source, state) {
     var model = root.ABAAmbassador;
     var page = state.page;
     var blocks = '';
     if (page === 'overview') {
       var signups = model.signupsIn(source, Object.assign({}, state, { ambassador: '', eventType: '', role: '' }));
-      var names = countBy(signups, 'name');
       var types = {};
       var roles = {};
       signups.forEach(function (row) {
@@ -100,12 +130,10 @@
         types[row.eventType][row.eventType + '|' + row.date] = true;
         roles[row.role] = (roles[row.role] || 0) + 1;
       });
-      blocks += checks('Ambassador', names, 'data-ambassador-option', state.ambassador);
       blocks += checks('Event type', Object.keys(types).map(function (name) { return { name: name, count: Object.keys(types[name]).length }; }), 'data-event-option', state.eventType);
       blocks += checks('Role', Object.keys(roles).map(function (name) { return { name: name, count: roles[name] }; }), 'data-role-option', state.role);
     } else if (page === 'companies') {
       var coverage = model.companiesFor(source, Object.assign({}, state, { ambassador: '', company: '', folderStatus: '' }));
-      blocks += checks('Ambassador', countBy(coverage.filter(function (row) { return row.ambassador; }), 'ambassador'), 'data-ambassador-option', state.ambassador);
       blocks += checks('Company', coverage.map(function (row) { return { name: row.company, count: 1 }; }), 'data-company-option', state.company);
       blocks += checks('Coverage', [{ name: 'Uncovered', count: coverage.filter(function (row) { return row.uncovered; }).length }], 'data-folder-option', state.folderStatus);
     } else {
@@ -113,7 +141,6 @@
       var statuses = ['Not started', 'Assigned', 'Delivered'].map(function (name) {
         return { name: name, count: deliveries.filter(function (row) { return row.status === name; }).length };
       });
-      blocks += checks('Ambassador', countBy(deliveries.filter(function (row) { return row.ambassador; }), 'ambassador'), 'data-ambassador-option', state.ambassador);
       blocks += checks('Company', countBy(deliveries, 'company'), 'data-company-option', state.company);
       blocks += checks('Folder status', statuses, 'data-folder-option', state.folderStatus);
     }
@@ -189,6 +216,7 @@
       tab('overview', 'Overview', state) + tab('companies', 'My Companies', state) + tab('folders', 'Folder deliveries', state) +
       '</div><div class="controls"><div class="dgroup"><span class="lab">Date range</span>' + rangeMenu(state) + compareButton(state) + '</div>' +
       '<div class="dgroup"><span class="lab">Group by</span>' + groupControl(state) + '</div>' +
+      ambassadorSelect(source, state) +
       (chips ? '<div class="filter-chips" aria-label="Active filters">' + chips + '</div>' : '') + clear + '</div>' +
       (message ? '<p class="no-matches" role="status">' + esc(message) + '</p>' : '') +
       '<div class="body">' + sideFilters(source, state) + '<div class="main' + cols + '" id="content">' + body + '</div></div></div>';
@@ -199,10 +227,22 @@
     return '<button type="button" role="tab" data-amb-page="' + id + '"' + (on ? ' class="on" aria-selected="true"' : '') + '>' + label + '</button>';
   }
 
+  function agenda(rows, state) {
+    if (!rows.length) return '<p class="agenda-empty">None in this range</p>';
+    return '<ul class="agenda">' + rows.map(function (row) {
+      var fields = root.ABAAmbassador.upcomingFields(row);
+      var on = state.ambassador === row.name;
+      return '<li><button type="button" class="agenda-row' + (on ? ' is-on' : '') + '" data-ambassador-bar="' + esc(row.name) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="agenda-date">' + esc(fields.date) + '</span>' +
+        '<span class="agenda-time">' + esc(fields.time) + '</span>' +
+        '<span class="agenda-name">' + esc(fields.name) + '</span>' +
+        '<span class="agenda-role">' + esc(fields.role) + '</span></button></li>';
+    }).join('') + '</ul>';
+  }
+
   function overviewPage(source, state, numbers, shiftBars) {
     var model = root.ABAAmbassador;
     var upcoming = model.upcomingIn(source, state);
-    var events = model.eventGroups(source, state);
     var prior = state.compareYear ? model.priorActivity(source, state) : null;
     var periods = model.shiftPeriods(source, state);
     if (prior && prior.ready) {
@@ -222,17 +262,11 @@
       kpi('Events', numbers.events, 'events', 'Distinct events after canceled sign-ups are removed. Setup and cleanup at the same event count once. Events Worked is omitted. Volunteer sign-ups have no attendance or completion field.', '', 'kpi-events') +
       kpi('Shifts', numbers.shifts, 'shifts', 'One row per role. Setup and cleanup at the same event are two shifts.', '', 'kpi-visits') +
       kpi('Upcoming', numbers.upcoming, 'upcoming', 'Assignments on or after today, with the shift date and time.', numbers.shifts ? pct(numbers.upcoming, numbers.shifts) + ' of shifts' : '', 'kpi-members') +
-      '</div><div class="chart-grid">' +
+      '</div><div class="amb-board">' +
       card('Shifts by ambassador', 'Click a name to filter. The count is shifts, not events.', bars(shiftBars, 'data-ambassador-bar') + note, '') +
       card('Shifts by ' + groupLabel(state.group).toLowerCase(), 'Group by changes these buckets. Counts stay shifts.', bars(periods, 'data-period') + note, '') +
-      '</div><div class="chart-grid">' +
-      card('Events', 'Canceled sign-ups are left out. Two roles on one date stay one event.', '<ul class="portal-list">' + events.map(function (row) {
-        return '<li><button type="button" class="detail-link" data-event-bar="' + esc(row.eventType) + '">' +
-          esc(model.shortDate(row.date)) + ' · ' + esc(row.eventType) + ' · ' + esc(row.name) + ' · ' + esc(row.roles.join(' + ')) + '</button></li>';
-      }).join('') + '</ul><p class="card-foot"><button type="button" class="detail-link" data-drill="events">View records</button></p>', '') +
-      card('Upcoming', 'The date and time come from the shift.', '<ul class="portal-list">' + upcoming.map(function (row) {
-        return '<li><button type="button" class="detail-link" data-ambassador-bar="' + esc(row.name) + '">' + esc(model.formatUpcoming(row)) + '</button></li>';
-      }).join('') + '</ul><p class="card-foot"><button type="button" class="detail-link" data-drill="upcoming">View records</button></p>', '') +
+      card('Upcoming', 'Click a row to filter to that ambassador.', agenda(upcoming, state) +
+        '<p class="card-foot"><button type="button" class="detail-link" data-drill="upcoming">View records</button></p>', ' card-upcoming') +
       '</div>';
   }
 

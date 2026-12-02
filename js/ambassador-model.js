@@ -244,10 +244,20 @@
     return String(start) + '–' + String(end);
   }
 
-  function formatUpcoming(row) {
+  function upcomingFields(row) {
     var parts = String(row.date).split('-').map(Number);
     var date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-    return WEEKDAYS[date.getUTCDay()] + ' ' + MONTHS[parts[1] - 1] + ' ' + parts[2] + ' · ' + clockRange(row.start, row.end) + ' · ' + row.name + ' · ' + row.role;
+    return {
+      date: WEEKDAYS[date.getUTCDay()] + ' ' + MONTHS[parts[1] - 1] + ' ' + parts[2],
+      time: clockRange(row.start, row.end),
+      name: row.name,
+      role: row.role
+    };
+  }
+
+  function formatUpcoming(row) {
+    var fields = upcomingFields(row);
+    return fields.date + ' · ' + fields.time + ' · ' + fields.name + ' · ' + fields.role;
   }
 
   function eventGroups(source, state) {
@@ -598,6 +608,7 @@
     priorActivity: priorActivity,
     shiftIsoYear: shiftIsoYear,
     formatUpcoming: formatUpcoming,
+    upcomingFields: upcomingFields,
     eventGroups: eventGroups,
     ownerOf: ownerOf,
     shortDate: shortDate,
