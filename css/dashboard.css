@@ -1011,11 +1011,11 @@ select:focus-visible {
 
 .topnav { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 14px; }
 .compare-year {
-  margin-left: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  background: transparent;
-  color: #fff;
-  border-radius: 999px;
+  flex: none;
+  border: 1px solid #c5cfd2;
+  background: #fff;
+  color: var(--deep);
+  border-radius: 4px;
   min-height: 32px;
   padding: 4px 12px;
   font-family: Montserrat, Raleway, sans-serif;
@@ -1024,9 +1024,9 @@ select:focus-visible {
   white-space: nowrap;
 }
 .compare-year[aria-pressed="true"] {
-  background: #fff;
-  color: var(--deepest);
-  border-color: #fff;
+  background: var(--aba-teal);
+  border-color: var(--aba-teal);
+  color: #fff;
 }
 .chart-key i.key-prior { background: #7D949C; }
 .chart-key i.key-prior-line {

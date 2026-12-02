@@ -185,10 +185,9 @@
       '<a class="nav-link" href="../dashboard/">Dashboard</a>' +
       '<a class="nav-link on" href="./" aria-current="page">Ambassadors</a>' +
       '<a class="nav-link" href="https://vanderwinn.github.io/aba-hospitality-signup/" target="_blank" rel="noopener noreferrer">Hospitality Sign-Up</a>' +
-      compareButton(state) +
       '</nav></header><div class="shell"><div class="view-tabs" role="tablist">' +
       tab('overview', 'Overview', state) + tab('companies', 'My Companies', state) + tab('folders', 'Folder deliveries', state) +
-      '</div><div class="controls"><div class="dgroup"><span class="lab">Date range</span>' + rangeMenu(state) + '</div>' +
+      '</div><div class="controls"><div class="dgroup"><span class="lab">Date range</span>' + rangeMenu(state) + compareButton(state) + '</div>' +
       '<div class="dgroup"><span class="lab">Group by</span>' + groupControl(state) + '</div>' +
       (chips ? '<div class="filter-chips" aria-label="Active filters">' + chips + '</div>' : '') + clear + '</div>' +
       (message ? '<p class="no-matches" role="status">' + esc(message) + '</p>' : '') +

@@ -76,7 +76,8 @@ test('the compare toggle stays on across dashboard pages and the hash', () => {
 
 test('every dashboard graph stays single-series until compare is on', () => {
   const off = paint(dash.defaultState(data));
-  assert.match(off, /data-compare-year/);
+  assert.match(off, /Date range<\/span>[\s\S]*?data-compare-year/);
+  assert.equal(off.split('</header>')[0].includes('data-compare-year'), false);
   assert.match(off, /aria-pressed="false"/);
   assert.equal(off.includes('data-prior="1"'), false);
   assert.equal(off.includes('No prior-year data'), false);
@@ -103,6 +104,8 @@ test('compare on adds a prior series to every dashboard graph that has last year
   });
   assert.match(pages.overview, /stroke-dasharray="4 3"/);
   assert.match(pages.overview, /beside the previous year/);
+  assert.equal(pages.overview.includes('#C4841D'), false);
+  assert.match(pages.overview, /#3F768B/);
   assert.match(pages.membership, /data-chart="combo"/);
   assert.match(pages.membership, /stroke-dasharray="4 3"/);
   assert.match(pages.events, /No prior-year data/);
@@ -139,6 +142,8 @@ test('ambassador charts follow the same toggle and skip a missing prior year', (
   const source = ambassadors.exampleSource();
   const off = ambassadors.defaultState();
   const quiet = sandbox.ABAAmbassadorView.render(source, off, ambassadors.metrics(source, off), '');
+  assert.match(quiet, /Date range<\/span>[\s\S]*?data-compare-year/);
+  assert.equal(quiet.split('</header>')[0].includes('data-compare-year'), false);
   assert.match(quiet, /aria-pressed="false"/);
   assert.equal(quiet.includes('data-prior="1"'), false);
   const on = Object.assign({}, off, { compareYear: true });

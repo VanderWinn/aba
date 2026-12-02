@@ -314,7 +314,7 @@
         priorBars(slot, bucket.priorJoins || 0, bucket.priorLosses || 0, bucket.priorId);
         currentX = slot + bw + gap;
       }
-      var currentUp = index === series.length - 1 ? YTD : TEAL;
+      var currentUp = !showPrior && index === series.length - 1 ? YTD : TEAL;
       bars(currentX, bucket.joins || 0, bucket.losses || 0, currentUp, CLAY, bucket.id);
       var labelSize = font;
       if (n <= 16 || index % 2 === 0) {
@@ -526,7 +526,7 @@ function stepControl(step, enabled, compact, attrs) {
       '<button type="button" data-page="overview"' + onDash + '>Dashboard</button>' +
       '<a class="nav-link" href="../ambassadors/">Ambassadors</a>' +
       '<a class="nav-link" href="' + signup + '" target="_blank" rel="noopener noreferrer">Hospitality Sign-Up</a>' +
-      documentsMenu(view) + compareButton(view) + '</nav></header>';
+      documentsMenu(view) + '</nav></header>';
   }
 
   function compareButton(view) {
@@ -613,7 +613,7 @@ function stepControl(step, enabled, compact, attrs) {
 
   function controls(view) {
     var clear = view.filtersActive ? '<button type="button" class="clear-filters" data-clear-filters>Clear selections</button>' : '';
-    return '<div class="controls"><div class="dgroup"><span class="lab">Date range</span>' + rangeMenu(view) + '</div>' +
+    return '<div class="controls"><div class="dgroup"><span class="lab">Date range</span>' + rangeMenu(view) + compareButton(view) + '</div>' +
       '<div class="dgroup"><span class="lab">Group by</span>' + groupControl(view) + '</div>' + activeChips(view) + clear + '</div>';
   }
 
