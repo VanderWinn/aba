@@ -12,6 +12,7 @@
   var directory = null;
   var documents = { extras: [] };
   var ui = { openMenu: '', companyFilter: '', personFilter: '', drill: null, exportOpen: false };
+  var COMPARE_KEY = 'aba-compare-year';
   var mobileQuery = window.matchMedia('(max-width: 800px)');
 
   document.addEventListener('DOMContentLoaded', boot);
@@ -65,6 +66,7 @@
       }).then(function (docs) {
         documents = docs;
         state = dash.stateFromHash(window.location.hash, source);
+        if (!String(window.location.hash || '').replace(/^#/, '') && readStoredCompare()) state.compareYear = true;
         var root = document.getElementById('dash');
         root.hidden = false;
         root.addEventListener('click', onClick);
@@ -92,6 +94,14 @@
 
   function readPassword() {
     try { return sessionStorage.getItem(SESSION_KEY) || ''; } catch (err) { return ''; }
+  }
+
+  function readStoredCompare() {
+    try { return localStorage.getItem(COMPARE_KEY) === '1'; } catch (err) { return false; }
+  }
+
+  function writeStoredCompare(on) {
+    try { localStorage.setItem(COMPARE_KEY, on ? '1' : '0'); } catch (err) {}
   }
 
   function sha256(text) {
@@ -180,6 +190,7 @@
         if (node.setSelectionRange) node.setSelectionRange(restore.caret, restore.caret);
       }
     }
+    writeStoredCompare(!!state.compareYear);
     var hash = dash.stateHash(state);
     if (hash.indexOf('password') !== -1) return;
     try {
@@ -239,6 +250,10 @@
     if (event.target.closest('[data-filters]')) {
       ui.filtersOpen = !ui.filtersOpen;
       paint();
+      return;
+    }
+    if (event.target.closest('[data-compare-year]')) {
+      update({ type: 'compareYear' });
       return;
     }
     var pageBtn = event.target.closest('[data-page]');

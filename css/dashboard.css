@@ -1010,6 +1010,46 @@ select:focus-visible {
 }
 
 .topnav { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 14px; }
+.compare-year {
+  margin-left: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: transparent;
+  color: #fff;
+  border-radius: 999px;
+  min-height: 32px;
+  padding: 4px 12px;
+  font-family: Montserrat, Raleway, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.compare-year[aria-pressed="true"] {
+  background: #fff;
+  color: var(--deepest);
+  border-color: #fff;
+}
+.chart-key i.key-prior { background: #7D949C; }
+.chart-key i.key-prior-line {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed #7D949C;
+  background: transparent;
+  border-radius: 0;
+}
+.prior-missing {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 650;
+  color: #7D949C;
+}
+.prior-count {
+  color: #7D949C;
+  font-weight: 650;
+  margin-left: 6px;
+  font-size: 13px;
+}
+.prior-count::before { content: "· "; }
 .nav-link, .docs-menu > .nav-link {
   color: #fff;
   background: transparent;
