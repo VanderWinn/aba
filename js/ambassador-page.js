@@ -11,6 +11,7 @@
   var openDrill = '';
   var session = { backendUrl: '', password: '' };
   var loadError = '';
+  var COMPARE_KEY = 'aba-compare-year';
 
   document.addEventListener('DOMContentLoaded', boot);
 
@@ -38,6 +39,7 @@
       if (previewMode()) {
         source = model.exampleSource();
         state = model.defaultState();
+        state.compareYear = storedCompare();
         paint();
         return;
       }
@@ -65,6 +67,7 @@
     var leads = (source.roles && source.roles.committeeLeads) || [];
     if (leads.length) state.actor = leads[0];
     else if (source.signups[0]) state.actor = source.signups[0].name;
+    state.compareYear = storedCompare();
     loadError = '';
     paint();
   }
@@ -86,6 +89,7 @@
     var gate = document.getElementById('gate-status');
     if (gate) gate.hidden = true;
     root.innerHTML = viewApi.render(source, state, numbers, message) + viewApi.drill(pack);
+    writeStoredCompare(!!state.compareYear);
   }
 
   function paintError() {
@@ -159,8 +163,9 @@
 
   document.addEventListener('click', function (event) {
     if (!source) return;
-    var target = event.target.closest('[data-amb-page], [data-clear], [data-drill], [data-drill-close], [data-claim], [data-deliver], [data-ambassador-bar], [data-company-bar], [data-folder-bar], [data-event-bar], [data-period], [data-group], [data-menu-toggle], [data-reassign-name]');
+    var target = event.target.closest('[data-compare-year], [data-amb-page], [data-clear], [data-drill], [data-drill-close], [data-claim], [data-deliver], [data-ambassador-bar], [data-company-bar], [data-folder-bar], [data-event-bar], [data-period], [data-group], [data-menu-toggle], [data-reassign-name]');
     if (!target) return;
+    if (target.hasAttribute('data-compare-year')) { setFilter({ type: 'compareYear' }); return; }
     if (target.hasAttribute('data-drill-close')) { openDrill = ''; paint(); return; }
     if (target.hasAttribute('data-drill')) { openDrill = target.getAttribute('data-drill'); paint(); return; }
     if (target.hasAttribute('data-menu-toggle')) {
@@ -187,8 +192,10 @@
       var key = target.getAttribute('data-clear');
       if (key === 'all') {
         var actor = state.actor;
+        var compareYear = state.compareYear;
         state = model.defaultState();
         state.actor = actor;
+        state.compareYear = compareYear;
         message = '';
         paint();
         return;
@@ -239,6 +246,21 @@
 
   function readPassword() {
     try { return sessionStorage.getItem(SESSION_KEY) || ''; } catch (err) { return ''; }
+  }
+
+  function storedCompare() {
+    var hash = String(window.location.hash || '');
+    if (hash.indexOf('compare=1') !== -1) return true;
+    if (hash.indexOf('compare=0') !== -1) return false;
+    try { return localStorage.getItem(COMPARE_KEY) === '1'; } catch (err) { return false; }
+  }
+
+  function writeStoredCompare(on) {
+    try { localStorage.setItem(COMPARE_KEY, on ? '1' : '0'); } catch (err) {}
+    var next = on ? '#compare=1' : '#compare=0';
+    try {
+      if (String(window.location.hash || '') !== next) history.replaceState(null, '', next);
+    } catch (err) {}
   }
 
   function sha256(text) {

@@ -584,7 +584,8 @@
       flow: '',
       renewalTenure: '',
       renewalBand: '',
-      involvement: ''
+      involvement: '',
+      compareYear: false
     };
   }
 
@@ -695,7 +696,8 @@
       flow: state.flow || '',
       renewalTenure: state.renewalTenure || '',
       renewalBand: state.renewalBand || '',
-      involvement: state.involvement === 'visits' || state.involvement === 'noshows' ? state.involvement : ''
+      involvement: state.involvement === 'visits' || state.involvement === 'noshows' ? state.involvement : '',
+      compareYear: !!state.compareYear
     };
   }
 
@@ -727,6 +729,10 @@
     }
     if (action.type === 'page') {
       next.page = action.page === 'membership' || action.page === 'events' ? action.page : 'overview';
+      return next;
+    }
+    if (action.type === 'compareYear') {
+      next.compareYear = action.on == null ? !next.compareYear : !!action.on;
       return next;
     }
     if (action.type === 'range') {
@@ -930,6 +936,7 @@
     if (state.renewalTenure) parts.push('tenure=' + encodeURIComponent(state.renewalTenure));
     if (state.renewalBand) parts.push('band=' + encodeURIComponent(state.renewalBand));
     if (state.involvement === 'visits' || state.involvement === 'noshows') parts.push('involve=' + state.involvement);
+    if (state.compareYear) parts.push('compare=1');
     return parts.join('&');
   }
 
@@ -991,6 +998,7 @@
     if (bandName === '0' || bandName === '1–2' || bandName === '3–5' || bandName === '6+') state.renewalBand = bandName;
     var involveName = decodeHashItem(bag.involve);
     if (involveName === 'visits' || involveName === 'noshows') state.involvement = involveName;
+    if (decodeHashItem(bag.compare) === '1') state.compareYear = true;
     return state;
   }
 
@@ -1197,8 +1205,11 @@
           start: prior.start,
           end: prior.end,
           net: priorFlow.net,
+          joins: priorFlow.joins,
+          losses: priorFlow.losses,
           events: countEvents(prior.start, prior.end),
           attendance: sumAttendance(prior.start, prior.end),
+          noShows: signupWindow(prior.start, prior.end).noShows,
           members: memberStock(prior.start, prior.end)
         }
       };
@@ -1214,8 +1225,12 @@
         joins: bar.joins,
         losses: bar.losses,
         active: bar.members,
-        priorJoins: 0,
-        priorLosses: 0,
+        priorJoins: bar.samePoint.joins,
+        priorLosses: bar.samePoint.losses,
+        priorActive: bar.samePoint.members,
+        priorId: bar.samePoint.start + ':' + bar.samePoint.end,
+        priorStart: bar.samePoint.start,
+        priorEnd: bar.samePoint.end,
         color: bar.color,
         pattern: bar.pattern
       };
@@ -1233,6 +1248,7 @@
         active: memberStock(bucket.start, bucket.end),
         priorJoins: prior.joins,
         priorLosses: prior.losses,
+        priorActive: memberStock(priorSpan.start, priorSpan.end),
         priorId: priorSpan.start + ':' + priorSpan.end,
         priorStart: priorSpan.start,
         priorEnd: priorSpan.end
@@ -1248,7 +1264,7 @@
     var eventSeries = compareYears ? yearBars.map(function (bar) { return bar.events; }) : lineBuckets.map(function (bucket) {
       return countEvents(bucket.start, bucket.end);
     });
-    var eventLastYear = compareYears ? [] : lineBuckets.map(function (bucket) {
+    var eventLastYear = compareYears ? yearBars.map(function (bar) { return bar.samePoint.events; }) : lineBuckets.map(function (bucket) {
       var shifted = priorYearRange(bucket.start, bucket.end);
       return countEvents(shifted.start, shifted.end);
     });
@@ -1258,7 +1274,11 @@
     var noShowSeries = compareYears ? yearBars.map(function (bar) { return bar.noShows; }) : lineBuckets.map(function (bucket) {
       return signupWindow(bucket.start, bucket.end).noShows;
     });
-    var attendanceLastYear = compareYears ? [] : lineBuckets.map(function (bucket) {
+    var noShowLastYear = compareYears ? yearBars.map(function (bar) { return bar.samePoint.noShows; }) : lineBuckets.map(function (bucket) {
+      var shifted = priorYearRange(bucket.start, bucket.end);
+      return signupWindow(shifted.start, shifted.end).noShows;
+    });
+    var attendanceLastYear = compareYears ? yearBars.map(function (bar) { return bar.samePoint.attendance; }) : lineBuckets.map(function (bucket) {
       var shifted = priorYearRange(bucket.start, bucket.end);
       return sumAttendance(shifted.start, shifted.end);
     });
@@ -1284,6 +1304,7 @@
         };
       });
       groups = [];
+      var priorGroupedYear = chosen[0] - 1;
       slots.forEach(function (slot) {
         var bars = chosen.map(function (year) {
           var span = slot.span(year);
@@ -1308,7 +1329,24 @@
             end: span ? span.end : ''
           };
         });
-        if (bars.some(function (bar) { return !bar.skipped; })) groups.push({ label: slot.label, bars: bars });
+        if (bars.some(function (bar) { return !bar.skipped; })) {
+          var previousSpan = slot.span(priorGroupedYear);
+          var previousFlow = previousSpan ? flowSpan(previousSpan.start, previousSpan.end) : null;
+          groups.push({
+            label: slot.label,
+            bars: bars,
+            prior: previousSpan ? {
+              label: 'FY' + priorGroupedYear,
+              events: countEvents(previousSpan.start, previousSpan.end),
+              attendance: sumAttendance(previousSpan.start, previousSpan.end, ''),
+              noShows: signupWindow(previousSpan.start, previousSpan.end).noShows,
+              joins: previousFlow.joins,
+              losses: previousFlow.losses,
+              start: previousSpan.start,
+              end: previousSpan.end
+            } : null
+          });
+        }
       });
     }
 
@@ -1321,6 +1359,16 @@
     counted.forEach(function (event) {
       if (typeCounts[event.type] == null) typeCounts[event.type] = 0;
       typeCounts[event.type] += 1;
+    });
+    var priorSpan = priorYearRange(countSpan.start, countSpan.end);
+    var priorCounted = directory && directory.attendance && directory.narrow
+      ? directory.narrow.events(priorSpan.start, priorSpan.end, eventTypes, pieAudience, view)
+      : eventsIn(data, priorSpan.start, priorSpan.end, eventTypes, pieAudience, attendance);
+    var typeCountsPrior = { all: priorCounted.length };
+    TYPES.forEach(function (type) { typeCountsPrior[type] = 0; });
+    priorCounted.forEach(function (event) {
+      if (typeCountsPrior[event.type] == null) typeCountsPrior[event.type] = 0;
+      typeCountsPrior[event.type] += 1;
     });
     var pieMembers;
     var pieGuests;
@@ -1418,6 +1466,20 @@
       pieTotal = pieMembers + pieGuests;
       memberPct = pieTotal ? Math.round((pieMembers / pieTotal) * 100) : 0;
     }
+    var priorMembers = 0;
+    var priorGuests = 0;
+    if (directory && directory.attendance && directory.narrow) {
+      priorMembers = (!pieAudience || pieAudience === 'Member') ? directory.narrow.sumAttendance(priorSpan.start, priorSpan.end, eventTypes, 'Member', view) : 0;
+      priorGuests = (!pieAudience || pieAudience === 'Guest') ? directory.narrow.sumAttendance(priorSpan.start, priorSpan.end, eventTypes, 'Guest', view) : 0;
+    } else {
+      priorMembers = sumAttendance(priorSpan.start, priorSpan.end, 'Member');
+      priorGuests = sumAttendance(priorSpan.start, priorSpan.end, 'Guest');
+    }
+    if (pieAudience === 'No-show' || view.involvement === 'noshows') {
+      priorMembers = 0;
+      priorGuests = 0;
+    }
+    var priorSignup = signupWindow(priorSpan.start, priorSpan.end);
     var noshowSpan = focused ? measure : view.range;
     var noshowRoll = signupWindow(noshowSpan.start, noshowSpan.end);
     var noshowParts = yearBars.length > 1 ? yearBars.map(function (bar) {
@@ -1463,6 +1525,19 @@
           if (row.status === 'lost') lossesN += 1;
           else joinsN += 1;
         });
+        var priorNew = bucket.priorJoins || 0;
+        var priorLost = bucket.priorLosses || 0;
+        var priorActive = bucket.priorActive || 0;
+        if (bucket.priorStart && bucket.priorEnd) {
+          var priorRows = root.ABADirectory.memberRecords(directory, view, { start: bucket.priorStart, end: bucket.priorEnd, useFlow: true }, 'changes');
+          priorNew = 0;
+          priorLost = 0;
+          priorRows.forEach(function (row) {
+            if (row.status === 'lost') priorLost += 1;
+            else priorNew += 1;
+          });
+          priorActive = memberCount('active', bucket.priorStart, bucket.priorEnd);
+        }
         return {
           id: bucket.id,
           start: bits[0],
@@ -1471,8 +1546,9 @@
           joins: joinsN,
           losses: lossesN,
           active: memberCount('active', bits[0], bits[1]),
-          priorJoins: bucket.priorJoins || 0,
-          priorLosses: bucket.priorLosses || 0,
+          priorJoins: priorNew,
+          priorLosses: priorLost,
+          priorActive: priorActive,
           priorId: bucket.priorId || '',
           priorStart: bucket.priorStart || '',
           priorEnd: bucket.priorEnd || '',
@@ -1483,10 +1559,45 @@
     }
 
     var openingDay = addDays(view.range.start, -1);
-    var openingActive = directory && root.ABADirectory && root.ABADirectory.memberRecords &&
-      ((directory.membership && directory.membership.length) || (directory.businesses && directory.businesses.length))
+    var priorRange = priorYearRange(view.range.start, view.range.end);
+    var priorOpeningDay = addDays(priorRange.start, -1);
+    var hasDirectoryMembers = !!(directory && root.ABADirectory && root.ABADirectory.memberRecords &&
+      ((directory.membership && directory.membership.length) || (directory.businesses && directory.businesses.length)));
+    var openingActive = hasDirectoryMembers
       ? root.ABADirectory.memberRecords(directory, view, { start: openingDay, end: openingDay, useFlow: true }, 'active').length
       : stockAt(data, openingDay, 'Member', '');
+    var openingPrior = hasDirectoryMembers
+      ? root.ABADirectory.memberRecords(directory, view, { start: priorOpeningDay, end: priorOpeningDay, useFlow: true }, 'active').length
+      : stockAt(data, priorOpeningDay, 'Member', '');
+    var earliestFact = '';
+    function seeFact(value) {
+      if (!isISO(value)) return;
+      if (!earliestFact || value < earliestFact) earliestFact = value;
+    }
+    (data.events || []).forEach(function (row) { seeFact(row.date); });
+    (data.changes || []).forEach(function (row) { seeFact(row.date); });
+    (data.openings || []).forEach(function (row) { seeFact(row.date); });
+    var priorReady = !!(earliestFact && earliestFact <= priorRange.end);
+    var businessTypesPrior = null;
+    var businessTypesPriorReady = false;
+    if (hasDirectoryMembers && priorReady) {
+      var priorCategoryLines = root.ABADirectory.memberRecords(directory, view, { start: priorSpan.start, end: priorSpan.end, useFlow: true }, 'active');
+      var priorCategoryCounts = {};
+      priorCategoryLines.forEach(function (row) {
+        var parts = String(row.category || '').split(' | ').filter(Boolean);
+        if (!parts.length || (parts.length === 1 && parts[0] === 'Other / not listed')) parts = ['Other / not listed'];
+        var seenCategory = {};
+        parts.forEach(function (name) {
+          if (seenCategory[name]) return;
+          seenCategory[name] = true;
+          priorCategoryCounts[name] = (priorCategoryCounts[name] || 0) + 1;
+        });
+      });
+      businessTypesPrior = Object.keys(priorCategoryCounts).map(function (label) {
+        return { label: label, count: priorCategoryCounts[label] };
+      });
+      businessTypesPriorReady = true;
+    }
 
     return {
       example: data.example === true,
@@ -1508,6 +1619,9 @@
       audience: pieAudience,
       buckets: buckets,
       eventCounts: typeCounts,
+      eventCountsPrior: typeCountsPrior,
+      compareYear: !!(state && state.compareYear),
+      priorReady: priorReady,
       chosenYears: chosen,
       yearBars: yearBars,
       groups: groups,
@@ -1534,6 +1648,7 @@
       net: netMetric,
       gains: gainSeries,
       openingActive: openingActive,
+      openingPrior: openingPrior,
       gainLegend: gainLegend,
       businessTypes: (function () {
         if (!(directory && directory.membership && directory.membership.length && root.ABADirectory && root.ABADirectory.memberRecords)) {
@@ -1553,12 +1668,16 @@
         });
         return Object.keys(counts).map(function (label) { return { label: label, count: counts[label] }; });
       })(),
+      businessTypesPrior: businessTypesPrior,
+      businessTypesPriorReady: businessTypesPriorReady,
+      renewalPriorReady: false,
       events: eventsMetric,
       eventSeries: eventSeries,
       eventLastYear: eventLastYear,
       attendance: attendanceMetric,
       attendanceSeries: attendanceSeries,
       attendanceLastYear: attendanceLastYear,
+      noShowLastYear: noShowLastYear,
       noShows: noShowsMetric,
       noShowSeries: noShowSeries,
       renewalRisk: (function () {
@@ -1583,6 +1702,11 @@
         noShows: noShowsMetric.noShows,
         memberPct: memberPct,
         guestPct: pieTotal ? 100 - memberPct : 0
+      },
+      priorPie: {
+        members: priorMembers,
+        guests: priorGuests,
+        noShows: priorSignup.noShows
       }
     };
   }

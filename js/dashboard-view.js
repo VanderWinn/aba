@@ -104,13 +104,14 @@
   }
 
   function yearGainSvg(series, view, w, h) {
+    var showPrior = compareOn(view);
     w = w || 520;
     h = h || 220;
     var maxUp = 1;
     var maxDown = 1;
     series.forEach(function (bar) {
-      maxUp = Math.max(maxUp, bar.joins || 0);
-      maxDown = Math.max(maxDown, bar.losses || 0);
+      maxUp = Math.max(maxUp, bar.joins || 0, showPrior ? (bar.priorJoins || 0) : 0);
+      maxDown = Math.max(maxDown, bar.losses || 0, showPrior ? (bar.priorLosses || 0) : 0);
     });
     var monthBand = 22;
     var topInset = 22;
@@ -122,57 +123,79 @@
     if (!(sc > 0)) sc = 0;
     var n = series.length;
     var gap = 18;
-    var bw = Math.max(18, Math.min(48, (w - 40 - gap * (n - 1)) / n));
-    var total = n * bw + (n - 1) * gap;
+    var inner = showPrior ? 4 : 0;
+    var cols = showPrior ? 2 : 1;
+    var bw = Math.max(14, Math.min(40, (w - 40 - gap * (n - 1)) / (n * cols)));
+    var slotW = cols * bw + inner;
+    var total = n * slotW + (n - 1) * gap;
     var x0 = (w - total) / 2;
     var parts = ['<line x1="8" y1="' + mid + '" x2="' + (w - 8) + '" y2="' + mid + '" stroke="#9aa6a9"/>'];
-    series.forEach(function (bar, index) {
-      var x = x0 + index * (bw + gap);
-      var up = (bar.joins || 0) * sc;
-      var down = (bar.losses || 0) * sc;
-      var gainOn = periodOn(view, bar.id, 'new');
-      var lossOn = periodOn(view, bar.id, 'lost');
+    function column(x, joins, losses, upColor, downColor, periodId, priorMark, label) {
+      var up = (joins || 0) * sc;
+      var down = (losses || 0) * sc;
+      var gainOn = periodOn(view, periodId, 'new');
+      var lossOn = periodOn(view, periodId, 'lost');
       var gainDim = view && view.bucket && !gainOn ? ' opacity="0.35"' : '';
-      var lossOpacity = view && view.bucket && !lossOn ? '0.2' : '0.4';
-      parts.push(markOpen(gainOn, 'New members ' + bar.label, 'data-period="' + escapeHtml(bar.id || '') + '" data-flow="new"'));
-      parts.push('<rect x="' + x.toFixed(1) + '" y="' + (mid - up).toFixed(1) + '" width="' + bw + '" height="' + Math.max(up, 2).toFixed(1) + '" fill="' + bar.color + '"' + gainDim + (gainOn ? ' stroke="#243033" stroke-width="3"' : '') + '><title>' + escapeHtml(bar.label) + ' gained ' + (bar.joins || 0) + '</title></rect>' + markClose());
-      parts.push(markOpen(lossOn, 'Cancelled members ' + bar.label, 'data-period="' + escapeHtml(bar.id || '') + '" data-flow="lost"'));
-      parts.push('<rect x="' + x.toFixed(1) + '" y="' + mid + '" width="' + bw + '" height="' + Math.max(down, 2).toFixed(1) + '" fill="' + bar.color + '" opacity="' + lossOpacity + '"' + (lossOn ? ' stroke="#243033" stroke-width="3"' : '') + '><title>' + escapeHtml(bar.label) + ' lost ' + (bar.losses || 0) + '</title></rect>' + markClose());
+      var lossOpacity = view && view.bucket && !lossOn ? '0.2' : (priorMark ? '1' : '0.4');
+      var mark = priorMark ? ' data-prior="1"' : '';
+      parts.push(markOpen(gainOn, 'New members ' + label, 'data-period="' + escapeHtml(periodId || '') + '" data-flow="new"' + mark));
+      parts.push('<rect x="' + x.toFixed(1) + '" y="' + (mid - up).toFixed(1) + '" width="' + bw + '" height="' + Math.max(up, 2).toFixed(1) + '" fill="' + upColor + '"' + gainDim + (gainOn ? ' stroke="#243033" stroke-width="3"' : '') + '><title>' + escapeHtml(label) + ' gained ' + (joins || 0) + '</title></rect>' + markClose());
+      parts.push(markOpen(lossOn, 'Cancelled members ' + label, 'data-period="' + escapeHtml(periodId || '') + '" data-flow="lost"' + mark));
+      parts.push('<rect x="' + x.toFixed(1) + '" y="' + mid + '" width="' + bw + '" height="' + Math.max(down, 2).toFixed(1) + '" fill="' + downColor + '" opacity="' + lossOpacity + '"' + (lossOn ? ' stroke="#243033" stroke-width="3"' : '') + '><title>' + escapeHtml(label) + ' lost ' + (losses || 0) + '</title></rect>' + markClose());
       var gainLabelY = mid - Math.max(up, 0) - 6;
-      if (gainLabelY >= 14 && gainLabelY <= mid - 4) parts.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + gainLabelY.toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + INK + '" font-family="Montserrat, Raleway, sans-serif">' + (bar.joins || 0) + '</text>');
+      if (gainLabelY >= 14 && gainLabelY <= mid - 4) parts.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + gainLabelY.toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + (priorMark ? MUTED : INK) + '" font-family="Montserrat, Raleway, sans-serif">' + (joins || 0) + '</text>');
       var lossLabelY = mid + Math.max(down, 0) + 14;
-      if (bar.losses && lossLabelY >= mid + 12 && lossLabelY <= h - 26 && lossLabelY > gainLabelY + 18) {
-        parts.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + lossLabelY.toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + INK + '" font-family="Montserrat, Raleway, sans-serif">' + bar.losses + '</text>');
+      if (losses && lossLabelY >= mid + 12 && lossLabelY <= h - 26 && lossLabelY > gainLabelY + 18) {
+        parts.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + lossLabelY.toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + (priorMark ? MUTED : INK) + '" font-family="Montserrat, Raleway, sans-serif">' + losses + '</text>');
       }
-      parts.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (h - 6) + '" text-anchor="middle" font-size="12" fill="#3d4c50" font-family="Montserrat, Raleway, sans-serif">' + escapeHtml(bar.label) + '</text>');
+    }
+    series.forEach(function (bar, index) {
+      var x = x0 + index * (slotW + gap);
+      if (showPrior) column(x, bar.priorJoins, bar.priorLosses, MUTED, PRIOR_LOSS, bar.priorId, true, 'Previous year');
+      var currentX = showPrior ? x + bw + inner : x;
+      column(currentX, bar.joins, bar.losses, bar.color, bar.color, bar.id, false, bar.label);
+      var labelX = showPrior ? x + slotW / 2 : x + bw / 2;
+      parts.push('<text x="' + labelX.toFixed(1) + '" y="' + (h - 6) + '" text-anchor="middle" font-size="12" fill="#3d4c50" font-family="Montserrat, Raleway, sans-serif">' + escapeHtml(bar.label) + '</text>');
     });
-    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Member gains and losses by fiscal year">' + parts.join('') + '</svg>';
+    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Member gains and losses by fiscal year' + (showPrior ? ', beside the previous year' : '') + '">' + parts.join('') + '</svg>';
   }
 
   function yearCountSvg(bars, kind, view, w, h, involvement) {
+    var showPrior = compareOn(view) && bars.some(function (bar) { return bar.prior != null; });
     w = w || 420;
     h = h || 132;
     var max = 1;
-    bars.forEach(function (bar) { max = Math.max(max, bar.value || 0); });
+    bars.forEach(function (bar) {
+      max = Math.max(max, bar.value || 0, showPrior ? (bar.prior || 0) : 0);
+    });
     var n = bars.length;
     var gap = 16;
-    var bw = Math.max(22, Math.min(54, (w - 40 - gap * (n - 1)) / n));
-    var total = n * bw + (n - 1) * gap;
+    var inner = showPrior ? 4 : 0;
+    var cols = showPrior ? 2 : 1;
+    var bw = Math.max(16, Math.min(42, (w - 40 - gap * (n - 1)) / (n * cols)));
+    var slotW = cols * bw + inner;
+    var total = n * slotW + (n - 1) * gap;
     var x0 = (w - total) / 2;
     var base = Math.max(48, h - 22);
     var plot = Math.max(36, base - 24);
     var parts = [];
     bars.forEach(function (bar, index) {
-      var height = ((bar.value || 0) / max) * plot;
-      var x = x0 + index * (bw + gap);
-      var y = base - height;
-      var on = periodOn(view, bar.id, '', involvement);
-      var dim = view && view.bucket && !on ? ' opacity="0.35"' : '';
-      parts.push(markOpen(on, bar.label + ' ' + kind, periodAttrs(bar.id || '', '', involvement)));
-      parts.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw + '" height="' + Math.max(height, 2).toFixed(1) + '" fill="' + bar.color + '"' + dim + (on ? ' stroke="#243033" stroke-width="3"' : '') + '><title>' + escapeHtml(bar.label) + ' ' + (bar.value || 0) + '</title></rect>' + markClose());
-      parts.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + INK + '" font-family="Montserrat, Raleway, sans-serif">' + (bar.value || 0) + '</text>');
+      var left = x0 + index * (slotW + gap);
+      function one(x, value, color, priorMark, periodId) {
+        var height = ((value || 0) / max) * plot;
+        var y = base - height;
+        var on = !priorMark && periodOn(view, periodId, '', involvement);
+        var dim = view && view.bucket && !on ? ' opacity="0.35"' : '';
+        var mark = priorMark ? ' data-prior="1"' : '';
+        var attrs = priorMark ? 'data-period="' + escapeHtml(periodId || '') + '" data-prior="1"' : periodAttrs(periodId || '', '', involvement);
+        parts.push(markOpen(on, (priorMark ? 'Previous year ' : '') + bar.label + ' ' + kind, attrs));
+        parts.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw + '" height="' + Math.max(height, 2).toFixed(1) + '" fill="' + color + '"' + dim + mark + (on ? ' stroke="#243033" stroke-width="3"' : '') + '><title>' + escapeHtml(bar.label) + (priorMark ? ' previous year ' : ' ') + (value || 0) + '</title></rect>' + markClose());
+        parts.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + (priorMark ? MUTED : INK) + '" font-family="Montserrat, Raleway, sans-serif"' + mark + '>' + (value || 0) + '</text>');
+      }
+      if (showPrior) one(left, bar.prior, MUTED, true, bar.priorId || '');
+      one(showPrior ? left + bw + inner : left, bar.value, bar.color, false, bar.id);
     });
-    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + escapeHtml(kind) + ' by fiscal year">' + parts.join('') + '</svg>';
+    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + escapeHtml(kind) + ' by fiscal year' + (showPrior ? ', beside the previous year' : '') + '">' + parts.join('') + '</svg>';
   }
 
   function groupedSvg(groups, key, kind, view, involvement) {
@@ -208,11 +231,12 @@
 
   function gainsSvg(series, view, w, h) {
     var showLabels = true;
+    var showPrior = compareOn(view);
     var legend = (view && view.gainLegend) || { current: 'This FY', prior: 'Last FY' };
     if (series && series.length && series[0].color) return yearGainSvg(series, view, w, h);
     var any = false;
     (series || []).forEach(function (bucket) {
-      if (bucket.joins || bucket.losses || bucket.priorJoins || bucket.priorLosses) any = true;
+      if (bucket.joins || bucket.losses || (showPrior && (bucket.priorJoins || bucket.priorLosses))) any = true;
     });
     if (!series || !series.length || !any) {
       return emptyChart(showLabels ? 'is-gains' : 'is-gains-short');
@@ -224,8 +248,8 @@
     var maxUp = 1;
     var maxDown = 1;
     series.forEach(function (bucket) {
-      maxUp = Math.max(maxUp, bucket.joins || 0, bucket.priorJoins || 0);
-      maxDown = Math.max(maxDown, bucket.losses || 0, bucket.priorLosses || 0);
+      maxUp = Math.max(maxUp, bucket.joins || 0, showPrior ? (bucket.priorJoins || 0) : 0);
+      maxDown = Math.max(maxDown, bucket.losses || 0, showPrior ? (bucket.priorLosses || 0) : 0);
     });
     var monthBand = showLabels ? 22 : 16;
     var topInset = labelValues ? (showLabels ? 22 : 16) : 12;
@@ -242,7 +266,8 @@
     var gap = n > 8 ? 2 : 4;
     var maxPair = n <= 1 ? 132 : (n <= 4 ? 96 : (showLabels ? 52 : 36));
     var pair = Math.min(cw * 0.78, maxPair);
-    var bw = Math.max(4, (pair - gap) / 2);
+    var columns = showPrior ? 2 : 1;
+    var bw = Math.max(4, (pair - gap) / columns);
     var font = 12;
     var parts = ['<line x1="6" y1="' + mid + '" x2="' + (w - 6) + '" y2="' + mid + '" stroke="#9aa6a9"/>'];
     function valueText(x, y, value, weight) {
@@ -266,18 +291,38 @@
       if ((joins || !losses) && gainY >= 12 && gainY <= mid - 4) parts.push(valueText(cx, gainY, joins, '700'));
       if (losses && lossY >= mid + 12 && lossY <= h - monthBand - 4 && lossY >= gainY + 16) parts.push(valueText(cx, lossY, losses, '700'));
     }
+    function priorBars(x, joins, losses, periodId) {
+      var up = joins * sc;
+      var down = losses * sc;
+      parts.push('<g data-prior="1">');
+      parts.push('<rect x="' + x.toFixed(1) + '" y="' + (mid - up).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(up, 2).toFixed(1) + '" fill="' + MUTED + '"><title>Previous year new ' + joins + '</title></rect>');
+      parts.push('<rect x="' + x.toFixed(1) + '" y="' + mid + '" width="' + bw.toFixed(1) + '" height="' + Math.max(down, 2).toFixed(1) + '" fill="' + PRIOR_LOSS + '"><title>Previous year cancelled ' + losses + '</title></rect>');
+      if (labelValues) {
+        var cx = x + bw / 2;
+        var gainY = mid - Math.max(up, 0) - 6;
+        var lossY = mid + Math.max(down, 0) + 14;
+        if (joins && gainY >= 12 && gainY <= mid - 4) parts.push(valueText(cx, gainY, joins, '650').replace('fill="' + INK + '"', 'fill="' + MUTED + '"'));
+        if (losses && lossY >= mid + 12 && lossY <= h - monthBand - 4) parts.push(valueText(cx, lossY, losses, '650').replace('fill="' + INK + '"', 'fill="' + MUTED + '"'));
+      }
+      parts.push('</g>');
+    }
     series.forEach(function (bucket, index) {
-      var slot = 10 + index * cw + (cw - (bw * 2 + gap)) / 2;
-      bars(slot, bucket.priorJoins || 0, bucket.priorLosses || 0, MUTED, PRIOR_LOSS, bucket.priorId);
-      var currentX = slot + bw + gap;
-      var currentUp = index === series.length - 1 ? YTD : TEAL;
+      var span = showPrior ? (bw * 2 + gap) : bw;
+      var slot = 10 + index * cw + (cw - span) / 2;
+      var currentX = slot;
+      if (showPrior) {
+        priorBars(slot, bucket.priorJoins || 0, bucket.priorLosses || 0, bucket.priorId);
+        currentX = slot + bw + gap;
+      }
+      var currentUp = !showPrior && index === series.length - 1 ? YTD : TEAL;
       bars(currentX, bucket.joins || 0, bucket.losses || 0, currentUp, CLAY, bucket.id);
       var labelSize = font;
       if (n <= 16 || index % 2 === 0) {
-        parts.push('<text x="' + (slot + bw + gap / 2).toFixed(1) + '" y="' + (h - 4) + '" font-size="' + labelSize + '" text-anchor="middle" fill="#555" font-family="Montserrat, Raleway, sans-serif">' + escapeHtml(bucket.label) + '</text>');
+        var labelX = showPrior ? slot + bw + gap / 2 : slot + bw / 2;
+        parts.push('<text x="' + labelX.toFixed(1) + '" y="' + (h - 4) + '" font-size="' + labelSize + '" text-anchor="middle" fill="#555" font-family="Montserrat, Raleway, sans-serif">' + escapeHtml(bucket.label) + '</text>');
       }
     });
-    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Member gains and losses, this fiscal year beside last fiscal year">' + parts.join('') + '</svg>';
+    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Member gains and losses' + (showPrior ? ', this period beside the previous year' : '') + '">' + parts.join('') + '</svg>';
   }
 
 function pairSvg(current, prior, kind, legend) {
@@ -484,6 +529,32 @@ function stepControl(step, enabled, compact, attrs) {
       documentsMenu(view) + '</nav></header>';
   }
 
+  function compareButton(view) {
+    var on = !!(view && view.compareYear);
+    return '<button type="button" class="compare-year" data-compare-year aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="vs Previous Year">' +
+      (on ? '<span class="tick" aria-hidden="true">✓</span> ' : '') + 'vs Previous Year</button>';
+  }
+
+  function compareOn(view) {
+    return !!(view && view.compareYear && view.priorReady);
+  }
+
+  function priorLegend(existingHtml, currentLabel, currentColor, on, ready) {
+    if (!on) return existingHtml || '';
+    if (!ready) return (existingHtml || '') + '<p class="prior-missing">No prior-year data</p>';
+    var prior = '<span class="key-item"><i class="key-prior"></i>Previous year</span>';
+    if (existingHtml && existingHtml.indexOf('class="chart-key"') !== -1) return existingHtml.replace('</div>', prior + '</div>');
+    return '<div class="chart-key"><span class="key-item"><i style="background:' + (currentColor || TEAL) + '"></i>' + escapeHtml(currentLabel || 'This period') + '</span>' + prior + '</div>';
+  }
+
+  function linePriorLegend(existingHtml, currentLabel, on, ready) {
+    if (!on) return existingHtml || '';
+    if (!ready) return (existingHtml || '') + '<p class="prior-missing">No prior-year data</p>';
+    var prior = '<span class="key-item"><i class="key-prior-line"></i>Previous year</span>';
+    if (existingHtml && existingHtml.indexOf('class="chart-key"') !== -1) return existingHtml.replace('</div>', prior + '</div>');
+    return '<div class="chart-key"><span class="key-item"><i class="key-line"></i>' + escapeHtml(currentLabel || 'This period') + '</span>' + prior + '</div>';
+  }
+
   function viewTabs(view) {
     var tabs = [['overview', 'Overview'], ['membership', 'Membership'], ['events', 'Events &amp; Attendance']];
     return '<div class="view-tabs" role="tablist" aria-label="Dashboard views">' + tabs.map(function (tab) {
@@ -542,7 +613,7 @@ function stepControl(step, enabled, compact, attrs) {
 
   function controls(view) {
     var clear = view.filtersActive ? '<button type="button" class="clear-filters" data-clear-filters>Clear selections</button>' : '';
-    return '<div class="controls"><div class="dgroup"><span class="lab">Date range</span>' + rangeMenu(view) + '</div>' +
+    return '<div class="controls"><div class="dgroup"><span class="lab">Date range</span>' + rangeMenu(view) + compareButton(view) + '</div>' +
       '<div class="dgroup"><span class="lab">Group by</span>' + groupControl(view) + '</div>' + activeChips(view) + clear + '</div>';
   }
 
@@ -657,10 +728,11 @@ function stepControl(step, enabled, compact, attrs) {
     var memberPct = share(members);
     var guestPct = share(guests);
     if (!showMissed && total) guestPct = Math.max(0, 100 - memberPct);
+    var showPrior = compareOn(view) && view.priorPie;
     w = w || 420;
-    h = h || 160;
-    var barH = 56;
-    var y = Math.round((h - barH) / 2);
+    h = h || (showPrior ? 168 : 160);
+    var barH = showPrior ? 36 : 56;
+    var y = showPrior ? 16 : Math.round((h - barH) / 2);
     var rows = [
       { audience: 'Member', count: members, pct: memberPct, fill: '#3F768B', ink: '#fff', text: 'Members ' + members + ' \u00b7 ' + memberPct + '%', where: 'in' }
     ];
@@ -701,8 +773,29 @@ function stepControl(step, enabled, compact, attrs) {
       parts.push('<text x="' + tx.toFixed(1) + '" y="' + ty + '" text-anchor="' + anchor + '" font-size="12" font-weight="700" fill="' + fill + '" font-family="Montserrat, Raleway, sans-serif" pointer-events="none">' + escapeHtml(row.text) + '</text></g>');
       x += width;
     });
+    if (showPrior) {
+      var priorRows = [
+        { count: view.priorPie.members || 0, fill: '#7D949C', text: 'Previous year members ' + (view.priorPie.members || 0) },
+        { count: view.priorPie.guests || 0, fill: '#C5D0D4', text: 'Previous year guests ' + (view.priorPie.guests || 0) }
+      ];
+      if (showMissed) priorRows.push({ count: view.priorPie.noShows || 0, fill: '#E7B2B4', text: 'Previous year no-shows ' + (view.priorPie.noShows || 0) });
+      var priorTotal = 0;
+      priorRows.forEach(function (row) { priorTotal += row.count; });
+      var py = y + barH + 14;
+      var px = 0;
+      priorRows.forEach(function (row) {
+        var width = priorTotal ? (row.count / priorTotal) * w : w / priorRows.length;
+        if (width <= 0) return;
+        parts.push('<g data-prior="1"><rect x="' + px.toFixed(1) + '" y="' + py + '" width="' + width.toFixed(1) + '" height="' + Math.max(16, barH - 12) + '" fill="' + row.fill + '"><title>' + escapeHtml(row.text) + '</title></rect>');
+        if (width > row.text.length * 5.4) {
+          parts.push('<text x="' + (px + width / 2).toFixed(1) + '" y="' + (py + 14) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#243033" font-family="Montserrat, Raleway, sans-serif">' + row.count + '</text>');
+        }
+        parts.push('</g>');
+        px += width;
+      });
+    }
     var label = rows.map(function (row) { return row.text; }).join('. ');
-    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + escapeHtml(label) + '">' + parts.join('') + '</svg>';
+    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + escapeHtml(label) + (showPrior ? '. Previous year shown beneath.' : '') + '">' + parts.join('') + '</svg>';
   }
 
   function visitDonut(view) {
@@ -739,7 +832,8 @@ function stepControl(step, enabled, compact, attrs) {
     return index % 2 === 0 || index === count - 1;
   }
 
-  function solidLineSvg(values, labels, kind, color, compact, w, h, ids, view, involvement) {
+  function solidLineSvg(values, labels, kind, color, compact, w, h, ids, view, involvement, priorValues) {
+    var showPrior = compareOn(view) && priorValues && priorValues.length;
     var n = values.length || 1;
     w = w || (n > 8 ? Math.max(520, n * (compact ? 36 : 48)) : 420);
     h = h || (n > 6 ? (compact ? 180 : 200) : 150);
@@ -747,7 +841,7 @@ function stepControl(step, enabled, compact, attrs) {
     var padTop = 36;
     var yZero = h - 26;
     var plotH = yZero - padTop;
-    var ymax = niceMax(values);
+    var ymax = niceMax(showPrior ? values.concat(priorValues) : values);
     var cw = (w - 2 * padX) / n;
     var lastIndex = n - 1;
     var maxIndex = 0;
@@ -757,6 +851,16 @@ function stepControl(step, enabled, compact, attrs) {
     function xx(i) { return padX + (i + 0.5) * cw; }
     function yy(v) { return yZero - ((v || 0) / ymax) * plotH; }
     var parts = ['<line x1="' + padX + '" y1="' + yZero + '" x2="' + (w - padX) + '" y2="' + yZero + '" stroke="#d5dee2"/>'];
+    if (showPrior) {
+      var priorPoints = priorValues.map(function (value, index) { return xx(index).toFixed(1) + ',' + yy(value || 0).toFixed(1); }).join(' ');
+      parts.push('<polyline data-prior="1" points="' + priorPoints + '" fill="none" stroke="' + MUTED + '" stroke-width="2" stroke-dasharray="4 3" stroke-linejoin="round" stroke-linecap="round"/>');
+      priorValues.forEach(function (value, index) {
+        var x = xx(index);
+        var y = yy(value || 0);
+        parts.push('<circle data-prior="1" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="2.6" fill="' + MUTED + '"><title>' + escapeHtml((labels[index] || '') + ' previous year ' + (value || 0)) + '</title></circle>');
+        if (n <= 8) parts.push('<text data-prior="1" x="' + x.toFixed(1) + '" y="' + Math.min(yZero - 2, y + 14).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="650" fill="' + MUTED + '" font-family="Montserrat, Raleway, sans-serif">' + (value || 0) + '</text>');
+      });
+    }
     var points = values.map(function (value, index) { return xx(index).toFixed(1) + ',' + yy(value).toFixed(1); }).join(' ');
     parts.push('<polyline points="' + points + '" fill="none" stroke="' + color + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>');
     values.forEach(function (value, index) {
@@ -788,17 +892,27 @@ function stepControl(step, enabled, compact, attrs) {
     var yZero = h - 28;
     var plotTop = 36;
     var plotH = yZero - plotTop;
+    var showPrior = compareOn(view);
     var max = 1;
     groups.forEach(function (group) {
       (group.bars || []).forEach(function (bar) {
         if (!bar.skipped) max = Math.max(max, bar[key] || 0);
       });
+      if (showPrior && group.prior) max = Math.max(max, group.prior[key] || 0);
     });
     var ymax = niceMax([max]);
     var cw = (w - 2 * padX) / n;
     function xx(i) { return padX + (i + 0.5) * cw; }
     function yy(v) { return yZero - ((v || 0) / ymax) * plotH; }
     var parts = ['<line x1="' + padX + '" y1="' + yZero + '" x2="' + (w - 12) + '" y2="' + yZero + '" stroke="#d5dee2"/>'];
+    if (showPrior) {
+      var priorPoints = [];
+      groups.forEach(function (group, index) {
+        if (!group.prior) return;
+        priorPoints.push(xx(index).toFixed(1) + ',' + yy(group.prior[key] || 0).toFixed(1));
+      });
+      if (priorPoints.length) parts.push('<polyline data-prior="1" points="' + priorPoints.join(' ') + '" fill="none" stroke="' + MUTED + '" stroke-width="2" stroke-dasharray="4 3" stroke-linejoin="round" stroke-linecap="round"/>');
+    }
     sample.forEach(function (seriesBar, seriesIndex) {
       var segment = [];
       var lastIndex = -1;
@@ -846,13 +960,14 @@ function stepControl(step, enabled, compact, attrs) {
       if (!axisLabelOn(index, n, compact)) return;
       parts.push('<text x="' + xx(index).toFixed(1) + '" y="' + (h - 8) + '" text-anchor="middle" font-size="12" fill="#3d4c50" font-family="Montserrat, Raleway, sans-serif">' + escapeHtml(group.label) + '</text>');
     });
-    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + escapeHtml(kind) + ', one line per fiscal year">' + parts.join('') + '</svg>';
+    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + escapeHtml(kind) + ', one line per fiscal year' + (showPrior ? ', with the previous year' : '') + '">' + parts.join('') + '</svg>';
   }
 
   function groupedGainSvg(groups, compact, view, w, h) {
+    var showPrior = compareOn(view);
     var sample = (groups[0] && groups[0].bars) || [];
     var n = groups.length || 1;
-    var seriesCount = Math.max(sample.length, 1);
+    var seriesCount = Math.max(sample.length, 1) + (showPrior ? 1 : 0);
     w = w || Math.max(compact ? 420 : 560, n * (compact ? 40 : 52));
     h = h || (compact ? 280 : 230);
     var labelSize = 12;
@@ -865,6 +980,10 @@ function stepControl(step, enabled, compact, attrs) {
         maxUp = Math.max(maxUp, bar.joins || 0);
         maxDown = Math.max(maxDown, bar.losses || 0);
       });
+      if (showPrior && group.prior) {
+        maxUp = Math.max(maxUp, group.prior.joins || 0);
+        maxDown = Math.max(maxDown, group.prior.losses || 0);
+      }
     });
     var monthBand = 22;
     var topInset = compact ? 28 : 22;
@@ -879,19 +998,25 @@ function stepControl(step, enabled, compact, attrs) {
     groups.forEach(function (group, index) {
       var totalW = seriesCount * bw + (seriesCount - 1) * gap;
       var left = 10 + index * slot + (slot - totalW) / 2;
-      (group.bars || []).forEach(function (bar, barIndex) {
+      var drawn = [];
+      if (showPrior && group.prior) drawn.push({ joins: group.prior.joins, losses: group.prior.losses, color: MUTED, label: 'Previous year', prior: true, start: group.prior.start, end: group.prior.end });
+      (group.bars || []).forEach(function (bar) { drawn.push(bar); });
+      drawn.forEach(function (bar, barIndex) {
         if (bar.skipped) return;
         var x = left + barIndex * (bw + gap);
         var up = (bar.joins || 0) * sc;
         var down = (bar.losses || 0) * sc;
-        var tip = escapeHtml(bar.label + ' ' + group.label + ' gained ' + (bar.joins || 0) + ', lost ' + (bar.losses || 0));
+        var tip = escapeHtml((bar.prior ? 'Previous year ' : bar.label + ' ') + group.label + ' gained ' + (bar.joins || 0) + ', lost ' + (bar.losses || 0));
         var periodId = bar.start && bar.end ? bar.start + ':' + bar.end : '';
-        var gainOn = periodOn(view, periodId, 'new');
-        var lossOn = periodOn(view, periodId, 'lost');
-        parts.push(markOpen(gainOn, 'New members ' + bar.label + ' ' + group.label, 'data-period="' + escapeHtml(periodId) + '" data-flow="new"'));
-        parts.push('<rect x="' + x.toFixed(1) + '" y="' + (mid - up).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(up, 2).toFixed(1) + '" fill="' + (bar.color || TEAL) + '"' + (view && view.bucket && !gainOn ? ' opacity="0.35"' : '') + (gainOn ? ' stroke="#243033" stroke-width="2"' : '') + '><title>' + tip + '</title></rect>' + markClose());
-        parts.push(markOpen(lossOn, 'Cancelled members ' + bar.label + ' ' + group.label, 'data-period="' + escapeHtml(periodId) + '" data-flow="lost"'));
-        parts.push('<rect x="' + x.toFixed(1) + '" y="' + mid + '" width="' + bw.toFixed(1) + '" height="' + Math.max(down, 2).toFixed(1) + '" fill="' + (bar.color || TEAL) + '" opacity="' + (view && view.bucket && !lossOn ? '0.2' : '0.4') + '"' + (lossOn ? ' stroke="#243033" stroke-width="2"' : '') + '><title>' + tip + '</title></rect>' + markClose());
+        var gainOn = !bar.prior && periodOn(view, periodId, 'new');
+        var lossOn = !bar.prior && periodOn(view, periodId, 'lost');
+        var priorMark = bar.prior ? ' data-prior="1"' : '';
+        var upColor = bar.prior ? MUTED : (bar.color || TEAL);
+        var downColor = bar.prior ? PRIOR_LOSS : (bar.color || TEAL);
+        parts.push(markOpen(gainOn, 'New members ' + bar.label + ' ' + group.label, 'data-period="' + escapeHtml(periodId) + '" data-flow="new"' + priorMark));
+        parts.push('<rect x="' + x.toFixed(1) + '" y="' + (mid - up).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(up, 2).toFixed(1) + '" fill="' + upColor + '"' + (view && view.bucket && !gainOn ? ' opacity="0.35"' : '') + (gainOn ? ' stroke="#243033" stroke-width="2"' : '') + '><title>' + tip + '</title></rect>' + markClose());
+        parts.push(markOpen(lossOn, 'Cancelled members ' + bar.label + ' ' + group.label, 'data-period="' + escapeHtml(periodId) + '" data-flow="lost"' + priorMark));
+        parts.push('<rect x="' + x.toFixed(1) + '" y="' + mid + '" width="' + bw.toFixed(1) + '" height="' + Math.max(down, 2).toFixed(1) + '" fill="' + downColor + '" opacity="' + (bar.prior ? '1' : (view && view.bucket && !lossOn ? '0.2' : '0.4')) + '"' + (lossOn ? ' stroke="#243033" stroke-width="2"' : '') + '><title>' + tip + '</title></rect>' + markClose());
         var gainY = mid - Math.max(up, 0) - 6;
         var lossY = mid + Math.max(down, 0) + 14;
         if (bar.joins && gainY >= 12 && gainY <= mid - 4) parts.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + gainY.toFixed(1) + '" text-anchor="middle" font-size="' + labelSize + '" font-weight="700" fill="' + INK + '" font-family="Montserrat, Raleway, sans-serif">' + bar.joins + '</text>');
@@ -906,10 +1031,12 @@ function stepControl(step, enabled, compact, attrs) {
 
   function eventTypeBars(view, w, h) {
     var counts = view.eventCounts || {};
+    var priorCounts = view.eventCountsPrior || {};
+    var showPrior = compareOn(view);
     var selected = view.eventTypes || [];
     var names = ['Lunch & Learn', 'Ribbon Cutting', 'Happy Hour'];
     var rows = names.map(function (name) {
-      return { name: name, value: counts[name] || 0 };
+      return { name: name, value: counts[name] || 0, prior: priorCounts[name] || 0 };
     });
     rows.sort(function (a, b) {
       if (b.value !== a.value) return b.value - a.value;
@@ -918,9 +1045,12 @@ function stepControl(step, enabled, compact, attrs) {
     w = w || 420;
     h = h || 150;
     var max = 1;
-    rows.forEach(function (row) { if (row.value > max) max = row.value; });
+    rows.forEach(function (row) {
+      if (row.value > max) max = row.value;
+      if (showPrior && row.prior > max) max = row.prior;
+    });
     var labelW = 112;
-    var countW = 32;
+    var countW = showPrior ? 52 : 32;
     var gap = 12;
     var barH = Math.max(16, Math.min(28, Math.floor((h - gap * (rows.length - 1)) / rows.length) - 4));
     var totalH = rows.length * barH + (rows.length - 1) * gap;
@@ -930,18 +1060,26 @@ function stepControl(step, enabled, compact, attrs) {
     rows.forEach(function (row, index) {
       var y = y0 + index * (barH + gap);
       var bw = max ? (row.value / max) * plotW : 0;
+      var priorW = showPrior && max ? (row.prior / max) * plotW : 0;
       var cy = y + barH / 2 + 4;
       var on = selected.indexOf(row.name) !== -1;
       var dim = selected.length && !on ? ' opacity="0.35"' : '';
       var stroke = on ? ' stroke="#243033" stroke-width="3"' : '';
       parts.push('<g class="filter-hit" data-type="' + escapeHtml(row.name) + '" tabindex="0" role="button" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="Event type: ' + escapeHtml(row.name) + '">');
       parts.push('<text x="' + (labelW - 8) + '" y="' + cy + '" text-anchor="end" font-size="12" fill="#3d4c50" font-family="Montserrat, Raleway, sans-serif"' + dim + '>' + escapeHtml(row.name) + '</text>');
-      if (bw > 0) {
-        parts.push('<rect x="' + labelW + '" y="' + y + '" width="' + bw.toFixed(1) + '" height="' + barH + '" rx="2" fill="#3F768B"' + dim + stroke + '><title>' + escapeHtml(row.name) + ' ' + row.value + '</title></rect>');
+      if (showPrior) {
+        var half = Math.max(6, Math.floor((barH - 3) / 2));
+        if (priorW > 0) parts.push('<rect data-prior="1" x="' + labelW + '" y="' + y + '" width="' + Math.max(priorW, 2).toFixed(1) + '" height="' + half + '" rx="2" fill="' + MUTED + '"' + dim + '><title>' + escapeHtml(row.name) + ' previous year ' + row.prior + '</title></rect>');
+        if (bw > 0) parts.push('<rect x="' + labelW + '" y="' + (y + half + 3) + '" width="' + bw.toFixed(1) + '" height="' + half + '" rx="2" fill="#3F768B"' + dim + stroke + '><title>' + escapeHtml(row.name) + ' ' + row.value + '</title></rect>');
+        parts.push('<text x="' + (labelW + Math.max(bw, priorW) + 6).toFixed(1) + '" y="' + cy + '" text-anchor="start" font-size="12" font-weight="700" fill="#243033" font-family="Montserrat, Raleway, sans-serif"' + dim + '>' + row.value + '<tspan data-prior="1" fill="' + MUTED + '" font-weight="650"> · ' + row.prior + '</tspan></text></g>');
+      } else {
+        if (bw > 0) {
+          parts.push('<rect x="' + labelW + '" y="' + y + '" width="' + bw.toFixed(1) + '" height="' + barH + '" rx="2" fill="#3F768B"' + dim + stroke + '><title>' + escapeHtml(row.name) + ' ' + row.value + '</title></rect>');
+        }
+        parts.push('<text x="' + (labelW + bw + 6).toFixed(1) + '" y="' + cy + '" text-anchor="start" font-size="12" font-weight="700" fill="#243033" font-family="Montserrat, Raleway, sans-serif"' + dim + '>' + row.value + '</text></g>');
       }
-      parts.push('<text x="' + (labelW + bw + 6).toFixed(1) + '" y="' + cy + '" text-anchor="start" font-size="12" font-weight="700" fill="#243033" font-family="Montserrat, Raleway, sans-serif"' + dim + '>' + row.value + '</text></g>');
     });
-    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Events held by event type">' + parts.join('') + '</svg>';
+    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Events held by event type' + (showPrior ? ', beside the previous year' : '') + '">' + parts.join('') + '</svg>';
   }
 
   function chartFor(view, kind, w, h) {
@@ -951,36 +1089,61 @@ function stepControl(step, enabled, compact, attrs) {
     if (view.group === 'month' || view.group === 'quarter') {
       if (view.groups && view.groups.length) return multiLineSvg(view.groups, key, title, view.mobile, view, w, h, involvement);
       var values = kind === 'events' ? (view.eventSeries || []) : (kind === 'noshows' ? (view.noShowSeries || []) : (view.attendanceSeries || []));
+      var priorValues = kind === 'events' ? (view.eventLastYear || []) : (kind === 'noshows' ? (view.noShowLastYear || []) : (view.attendanceLastYear || []));
       var labels = (view.monthBuckets || []).map(function (bucket) { return bucket.label; });
       var ids = (view.monthBuckets || []).map(function (bucket) { return bucket.id; });
       var color = (view.yearBars && view.yearBars[0] && view.yearBars[0].color) || TEAL;
-      return solidLineSvg(values, labels, title, color, view.mobile, w, h, ids, view, involvement);
+      return solidLineSvg(values, labels, title, color, view.mobile, w, h, ids, view, involvement, priorValues);
     }
     if (view.group === 'year' && view.yearBars) {
       return yearCountSvg(view.yearBars.map(function (bar) {
-        return { label: bar.label, value: bar[key], color: bar.color, id: bar.start + ':' + bar.end };
+        var priorKey = key === 'noShows' ? 'noShows' : key;
+        var priorValue = bar.samePoint ? bar.samePoint[priorKey] : null;
+        return {
+          label: bar.label,
+          value: bar[key],
+          prior: priorValue,
+          color: bar.color,
+          id: bar.start + ':' + bar.end,
+          priorId: bar.samePoint ? bar.samePoint.start + ':' + bar.samePoint.end : ''
+        };
       }), title, view, w, h, involvement);
     }
     if (view.groups) return groupedSvg(view.groups, key, title, view, involvement);
     var fallback = kind === 'events' ? (view.eventSeries || []) : (kind === 'noshows' ? (view.noShowSeries || []) : (view.attendanceSeries || []));
+    var fallbackPrior = kind === 'events' ? (view.eventLastYear || []) : (kind === 'noshows' ? (view.noShowLastYear || []) : (view.attendanceLastYear || []));
     var fallbackLabels = (view.monthBuckets || []).map(function (bucket) { return bucket.label; });
     var fallbackIds = (view.monthBuckets || []).map(function (bucket) { return bucket.id; });
-    return solidLineSvg(fallback, fallbackLabels, title, TEAL, view.mobile, w, h, fallbackIds, view, involvement);
+    return solidLineSvg(fallback, fallbackLabels, title, TEAL, view.mobile, w, h, fallbackIds, view, involvement, fallbackPrior);
   }
 
   function membershipCombo(view, w, h) {
+    var showPrior = compareOn(view);
     var series = (view.gains || []).map(function (bucket) {
       return {
         id: bucket.id || '',
         label: bucket.label || '',
         joins: bucket.joins || 0,
         losses: bucket.losses || 0,
-        active: bucket.active || 0
+        active: bucket.active || 0,
+        priorJoins: bucket.priorJoins || 0,
+        priorLosses: bucket.priorLosses || 0,
+        priorActive: bucket.priorActive || 0
       };
     });
     if (series.length && view.members && view.members.value != null && !(view.focus && view.bucket)) series[series.length - 1].active = view.members.value;
     if (view.openingActive != null) {
-      series.unshift({ id: '', label: 'Start', joins: 0, losses: 0, active: view.openingActive, opening: true });
+      series.unshift({
+        id: '',
+        label: 'Start',
+        joins: 0,
+        losses: 0,
+        active: view.openingActive,
+        priorJoins: 0,
+        priorLosses: 0,
+        priorActive: view.openingPrior || 0,
+        opening: true
+      });
     }
     if (!series.length) return emptyChart('is-gains');
     var n = series.length;
@@ -999,9 +1162,13 @@ function stepControl(step, enabled, compact, attrs) {
     var minAct = series[0].active;
     var maxAct = series[0].active;
     series.forEach(function (bucket) {
-      maxBar = Math.max(maxBar, bucket.joins, bucket.losses);
+      maxBar = Math.max(maxBar, bucket.joins, bucket.losses, showPrior ? bucket.priorJoins : 0, showPrior ? bucket.priorLosses : 0);
       if (bucket.active < minAct) minAct = bucket.active;
       if (bucket.active > maxAct) maxAct = bucket.active;
+      if (showPrior) {
+        if (bucket.priorActive < minAct) minAct = bucket.priorActive;
+        if (bucket.priorActive > maxAct) maxAct = bucket.priorActive;
+      }
     });
     var lossLabel = 14;
     var base = Math.round((barCeiling + plotBottom - lossLabel) / 2);
@@ -1015,7 +1182,8 @@ function stepControl(step, enabled, compact, attrs) {
     if (actMax <= actMin) actMax = actMin + 1;
     var slot = (w - padL - padR) / n;
     var gap = 4;
-    var bw = Math.max(8, Math.min(22, (slot * 0.62 - gap) / 2));
+    var cols = showPrior ? 4 : 2;
+    var bw = Math.max(5, Math.min(16, (slot * 0.78 - gap * (cols - 1)) / cols));
     var parts = [
       '<line x1="' + padL + '" y1="' + base + '" x2="' + (w - padR) + '" y2="' + base + '" stroke="#9aa6a9"/>',
       '<line x1="' + (w - 8) + '" y1="' + lineTop + '" x2="' + (w - 8) + '" y2="' + lineBot + '" stroke="#c5d0d4"/>'
@@ -1024,15 +1192,26 @@ function stepControl(step, enabled, compact, attrs) {
     function barH(value) { return Math.max(value ? 2 : 0, value * barScale); }
     function lineY(value) { return lineBot - ((value - actMin) / (actMax - actMin)) * (lineBot - lineTop); }
     var points = [];
+    var priorPoints = [];
     series.forEach(function (bucket, index) {
       var cx = cxOf(index);
-      var xNew = cx - gap / 2 - bw;
+      var pair = bw * 2 + 2;
+      var xNew = showPrior ? cx - gap / 2 - pair : cx - gap / 2 - bw;
+      var xPriorNew = xNew;
+      if (showPrior) xNew = xPriorNew + bw + 2;
       var xCan = cx + gap / 2;
+      var xPriorCan = showPrior ? xCan + bw + 2 : xCan;
       var up = barH(bucket.joins);
       var down = barH(bucket.losses);
       if (!bucket.opening) {
         var gainOn = periodOn(view, bucket.id, 'new');
         var lossOn = periodOn(view, bucket.id, 'lost');
+        if (showPrior) {
+          var priorUp = barH(bucket.priorJoins);
+          var priorDown = barH(bucket.priorLosses);
+          parts.push('<rect data-prior="1" x="' + xPriorNew.toFixed(1) + '" y="' + (base - priorUp).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(priorUp, bucket.priorJoins ? 2 : 0).toFixed(1) + '" fill="' + MUTED + '"><title>Previous year new ' + bucket.priorJoins + '</title></rect>');
+          parts.push('<rect data-prior="1" x="' + xPriorCan.toFixed(1) + '" y="' + base + '" width="' + bw.toFixed(1) + '" height="' + Math.max(priorDown, bucket.priorLosses ? 2 : 0).toFixed(1) + '" fill="' + PRIOR_LOSS + '"><title>Previous year cancelled ' + bucket.priorLosses + '</title></rect>');
+        }
         parts.push(markOpen(gainOn, 'New members ' + bucket.label, 'data-period="' + escapeHtml(bucket.id) + '" data-flow="new"'));
         parts.push('<rect x="' + xNew.toFixed(1) + '" y="' + (base - up).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(up, 2).toFixed(1) + '" fill="' + TEAL + '"' + (view.bucket && !gainOn ? ' opacity="0.35"' : '') + (gainOn ? ' stroke="#243033" stroke-width="2"' : '') + '><title>New ' + bucket.joins + '</title></rect>' + markClose());
         parts.push(markOpen(lossOn, 'Cancelled members ' + bucket.label, 'data-period="' + escapeHtml(bucket.id) + '" data-flow="lost"'));
@@ -1042,8 +1221,10 @@ function stepControl(step, enabled, compact, attrs) {
       }
       var y = lineY(bucket.active);
       points.push(cx.toFixed(1) + ',' + y.toFixed(1));
+      if (showPrior) priorPoints.push(cx.toFixed(1) + ',' + lineY(bucket.priorActive).toFixed(1));
       parts.push('<text x="' + cx.toFixed(1) + '" y="' + (h - 4) + '" text-anchor="middle" font-size="12" fill="#3d4c50" font-family="Montserrat, Raleway, sans-serif">' + escapeHtml(bucket.label) + '</text>');
     });
+    if (showPrior && priorPoints.length) parts.push('<polyline data-prior="1" points="' + priorPoints.join(' ') + '" fill="none" stroke="' + MUTED + '" stroke-width="2" stroke-dasharray="4 3" stroke-linejoin="round" stroke-linecap="round"/>');
     parts.push('<polyline points="' + points.join(' ') + '" fill="none" stroke="#243033" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>');
     series.forEach(function (bucket, index) {
       var cx = cxOf(index);
@@ -1054,11 +1235,15 @@ function stepControl(step, enabled, compact, attrs) {
       parts.push(bucket.opening ? '<g>' : markOpen(pointOn, pointLabel, pointAttrs));
       parts.push('<circle cx="' + cx.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11" fill="transparent"' + (pointOn ? ' stroke="#243033" stroke-width="2"' : '') + '><title>' + escapeHtml(pointLabel) + '</title></circle>');
       parts.push('<circle cx="' + cx.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.4" fill="#243033"' + (view.bucket && !bucket.opening && !pointOn ? ' opacity="0.35"' : '') + '/>' + (bucket.opening ? '</g>' : markClose()));
+      if (showPrior) {
+        var priorY = lineY(bucket.priorActive);
+        parts.push('<circle data-prior="1" cx="' + cx.toFixed(1) + '" cy="' + priorY.toFixed(1) + '" r="2.6" fill="' + MUTED + '"><title>Previous year ' + escapeHtml(bucket.label) + ' ' + bucket.priorActive + ' active members</title></circle>');
+      }
       var valueY = pointOn ? y - 22 : y - 14;
       if (valueY < 12) valueY = y + 18;
       parts.push('<text x="' + cx.toFixed(1) + '" y="' + valueY.toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#243033" font-family="Montserrat, Raleway, sans-serif">' + bucket.active + '</text>');
     });
-    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="New and cancelled members by period, with active members ending at ' + series[series.length - 1].active + '">' + parts.join('') + '</svg>';
+    return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="New and cancelled members by period, with active members ending at ' + series[series.length - 1].active + (showPrior ? ', beside the previous year' : '') + '">' + parts.join('') + '</svg>';
   }
 
   function businessTypeRows(view) {
@@ -1082,6 +1267,17 @@ function stepControl(step, enabled, compact, attrs) {
 
   function businessTypeBars(view, w, slotH) {
     var rows = businessTypeRows(view);
+    var showPrior = !!(view && view.compareYear && view.businessTypesPriorReady);
+    var priorMap = {};
+    if (showPrior) {
+      (view.businessTypesPrior || []).forEach(function (row) {
+        priorMap[row.label || row.category || ''] = row.count || 0;
+      });
+      Object.keys(priorMap).forEach(function (name) {
+        if (!name || rows.some(function (row) { return row.name === name; })) return;
+        rows.push({ name: name, value: 0 });
+      });
+    }
     if (!rows.length) return '';
     var barH = 16;
     var gap = 6;
@@ -1138,33 +1334,56 @@ function stepControl(step, enabled, compact, attrs) {
     var longest = 0;
     rows.forEach(function (row) { if (row.name.length > longest) longest = row.name.length; });
     var labelW = Math.min(Math.round(longest * 6.35) + 10, Math.max(120, w - 88));
-    var countW = 36;
+    var countW = showPrior ? 64 : 36;
     var contentH = 8 + rows.length * pitch;
     var h = slotH && slotH > contentH ? slotH : contentH;
     var max = 1;
-    rows.forEach(function (row) { if (row.value > max) max = row.value; });
+    rows.forEach(function (row) {
+      if (row.value > max) max = row.value;
+      if (showPrior && (priorMap[row.name] || 0) > max) max = priorMap[row.name];
+    });
     var plotW = Math.max(24, w - labelW - countW - 8);
     var picked = view.selectedBusinessTypes || [];
     var parts = [];
     rows.forEach(function (row, index) {
       var y = 6 + index * (barH + gap);
       var bw = max ? (row.value / max) * plotW : 0;
+      var priorValue = priorMap[row.name] || 0;
+      var priorW = showPrior && max ? (priorValue / max) * plotW : 0;
       var cy = y + barH / 2 + 4;
       var on = picked.indexOf(row.name) !== -1;
       var dim = picked.length && !on ? ' opacity="0.35"' : '';
       var stroke = on ? ' stroke="#243033" stroke-width="3"' : '';
       parts.push('<g class="filter-hit" data-business-type="' + escapeHtml(row.name) + '" tabindex="0" role="button" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="Business type: ' + escapeHtml(row.name) + '">');
       parts.push('<text x="' + (labelW - 8) + '" y="' + cy + '" text-anchor="end" font-size="12" fill="#3d4c50" font-family="Montserrat, Raleway, sans-serif"' + dim + '>' + escapeHtml(row.name) + '</text>');
-      if (bw > 0) parts.push('<rect x="' + labelW + '" y="' + y + '" width="' + Math.max(bw, 2).toFixed(1) + '" height="' + barH + '" rx="2" fill="#3F768B"' + dim + stroke + '><title>' + escapeHtml(row.name) + ' ' + row.value + '</title></rect>');
-      parts.push('<text x="' + (labelW + Math.max(bw, 2) + 6).toFixed(1) + '" y="' + cy + '" text-anchor="start" font-size="12" font-weight="700" fill="#243033" font-family="Montserrat, Raleway, sans-serif"' + dim + '>' + row.value + '</text></g>');
+      if (showPrior && priorW > 0) parts.push('<rect data-prior="1" x="' + labelW + '" y="' + (y + barH - 4) + '" width="' + Math.max(priorW, 2).toFixed(1) + '" height="3" rx="1" fill="' + MUTED + '"' + dim + '><title>' + escapeHtml(row.name) + ' previous year ' + priorValue + '</title></rect>');
+      if (bw > 0) parts.push('<rect x="' + labelW + '" y="' + y + '" width="' + Math.max(bw, 2).toFixed(1) + '" height="' + (showPrior ? Math.max(8, barH - 5) : barH) + '" rx="2" fill="#3F768B"' + dim + stroke + '><title>' + escapeHtml(row.name) + ' ' + row.value + '</title></rect>');
+      parts.push('<text x="' + (labelW + Math.max(bw, priorW, 2) + 6).toFixed(1) + '" y="' + cy + '" text-anchor="start" font-size="12" font-weight="700" fill="#243033" font-family="Montserrat, Raleway, sans-serif"' + dim + '>' + row.value + (showPrior ? '<tspan data-prior="1" fill="' + MUTED + '" font-weight="650"> · ' + priorValue + '</tspan>' : '') + '</text></g>');
     });
     return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Members by business type">' + parts.join('') + '</svg>';
   }
 
-  function membershipComboKey() {
-    return '<div class="chart-key"><span class="key-item"><i style="background:' + TEAL + '"></i>New</span>' +
+  function membershipComboKey(view) {
+    var base = '<div class="chart-key"><span class="key-item"><i style="background:' + TEAL + '"></i>New</span>' +
       '<span class="key-item"><i style="background:' + CLAY + '"></i>Cancelled</span>' +
-      '<span class="key-item"><i class="key-line"></i>Active members</span></div>';
+      '<span class="key-item"><i class="key-line"></i>Active members</span>';
+    if (view && view.compareYear && view.priorReady) base += '<span class="key-item"><i class="key-prior"></i>Previous year</span>';
+    base += '</div>';
+    if (view && view.compareYear && !view.priorReady) base += '<p class="prior-missing">No prior-year data</p>';
+    return base;
+  }
+
+  function periodFace(view) {
+    var slices = (view && view.slices) || [];
+    if (slices.length === 1 && slices[0].label) return slices[0].label;
+    if (view && view.gainLegend && view.gainLegend.current) return view.gainLegend.current;
+    return 'This period';
+  }
+
+  function periodLegend(view, existing, line) {
+    if (!view || !view.compareYear) return existing || '';
+    if (line) return linePriorLegend(existing, periodFace(view), true, !!view.priorReady);
+    return priorLegend(existing, periodFace(view), TEAL, true, !!view.priorReady);
   }
 
   function gainsChart(view, w, h) {
@@ -1207,7 +1426,9 @@ function stepControl(step, enabled, compact, attrs) {
   }
 
   function gainsCard(view) {
-    var legend = view.group === 'year' ? chartKey(legendItems(view)) : gainPairKey(view);
+    var legend = (view.group === 'year' || view.groups) ? chartKey(legendItems(view)) : '';
+    if (view.compareYear && view.group !== 'year' && !view.groups && view.priorReady) legend = gainPairKey(view);
+    else if (view.compareYear) legend = priorLegend(legend, periodFace(view), (view.yearBars && view.yearBars[0] && view.yearBars[0].color) || TEAL, true, !!view.priorReady);
     return card('Member gains and losses', 'Member Gains and Losses',
       '<div class="chart-slot" data-chart="gains">' + gainsChart(view) + '</div>' + legend,
       ' card-gains', 'changes', 'View the member list');
@@ -1223,9 +1444,9 @@ function stepControl(step, enabled, compact, attrs) {
       card('Events held', 'Events Held', '<p class="kpi-num">' + view.events.value + '</p>', ' card-kpi kpi-events', 'page:events', 'View events and attendance') +
       card('Total event visits', 'Attendance', '<p class="kpi-num">' + view.attendance.value + '</p>', ' card-kpi kpi-visits', 'page:events', 'View events and attendance') +
       '</div><div class="chart-grid">' + gainsCard(view) +
-      card('Events held', 'Events Held', '<div class="chart-slot" data-chart="event-types">' + eventTypeBars(view) + '</div>', ' card-events', 'page:events', 'View events and attendance') +
-      card('Total event visits', 'Attendance', '<div class="chart-slot" data-chart="visits">' + chartFor(view, 'visits') + '</div>' + chartKey(legendItems(view)), ' card-attendance', 'page:events', 'View events and attendance') +
-      card(visitTitle, visitTitle === 'Visits and no-shows' ? 'Visits and no-shows' : 'Attendance Distribution', '<div class="chart-slot" data-chart="split">' + visitSplit(view) + '</div>', ' card-pie', view.audience === 'No-show' || view.involvement === 'noshows' ? 'noshows' : 'attendance', view.audience === 'No-show' || view.involvement === 'noshows' ? 'View the no-show list' : 'View the visit list') +
+      card('Events held', 'Events Held', '<div class="chart-slot" data-chart="event-types">' + eventTypeBars(view) + '</div>' + periodLegend(view, '', false), ' card-events', 'page:events', 'View events and attendance') +
+      card('Total event visits', 'Attendance', '<div class="chart-slot" data-chart="visits">' + chartFor(view, 'visits') + '</div>' + periodLegend(view, chartKey(legendItems(view)), true), ' card-attendance', 'page:events', 'View events and attendance') +
+      card(visitTitle, visitTitle === 'Visits and no-shows' ? 'Visits and no-shows' : 'Attendance Distribution', '<div class="chart-slot" data-chart="split">' + visitSplit(view) + '</div>' + periodLegend(view, '', false), ' card-pie', view.audience === 'No-show' || view.involvement === 'noshows' ? 'noshows' : 'attendance', view.audience === 'No-show' || view.involvement === 'noshows' ? 'View the no-show list' : 'View the visit list') +
       '</div>';
   }
 
@@ -1238,8 +1459,8 @@ function stepControl(step, enabled, compact, attrs) {
       card('Active member businesses', 'Members', numberBlock(String(view.members.value), 'flat') + periodTag(view.members), ' card-members kpi-members', 'members', 'View the member list') +
       card('New members', 'New Members', numberBlock(String(view.newMembers.value), view.newMembers.tone), ' kpi-members', 'newMembers', 'View who joined') +
       card('Net membership change', 'Net Gain', numberBlock(signed(view.net.value), view.net.tone), ' kpi-net', 'changes', 'View membership change') +
-      card('Member gains and losses', 'Membership combo', '<div class="chart-slot" data-chart="combo">' + membershipCombo(view) + '</div>' + membershipComboKey(), ' card-gains', 'changes', 'View the member list') +
-      (businessTypeRows(view).length ? card('Members by business type', 'Members by business type', '<div class="chart-slot" data-chart="types">' + businessTypeBars(view) + '</div>', ' card-types', 'businesses', 'View the member list') : '') +
+      card('Member gains and losses', 'Membership combo', '<div class="chart-slot" data-chart="combo">' + membershipCombo(view) + '</div>' + membershipComboKey(view), ' card-gains', 'changes', 'View the member list') +
+      (businessTypeRows(view).length || (view.compareYear && view.businessTypesPriorReady) ? card('Members by business type', 'Members by business type', '<div class="chart-slot" data-chart="types">' + businessTypeBars(view) + '</div>' + (view.compareYear ? (view.businessTypesPriorReady ? priorLegend('', 'This period', TEAL, true, true) : '<p class="prior-missing">No prior-year data</p>') : ''), ' card-types', 'businesses', 'View the member list') : '') +
       '</div>';
   }
 
@@ -1251,7 +1472,7 @@ function stepControl(step, enabled, compact, attrs) {
     var tag = '<p class="period-tag">of ' + metric.signups + ' sign-ups · ' + metric.pct + '%</p>';
     return card('No-shows', 'No-shows',
       '<p class="kpi-num">' + metric.noShows + '</p>' + tag +
-      '<div class="chart-slot" data-chart="noshows">' + chartFor(view, 'noshows') + '</div>' + chartKey(legendItems(view)),
+      '<div class="chart-slot" data-chart="noshows">' + chartFor(view, 'noshows') + '</div>' + periodLegend(view, chartKey(legendItems(view)), true),
       ' card-noshow kpi-noshow', 'noshows', 'View the no-show list');
   }
 
@@ -1333,7 +1554,8 @@ function stepControl(step, enabled, compact, attrs) {
       '<p class="kpi-num' + (atRisk ? ' tone-down' : '') + '">' + risk.zeroAttendance + '</p>' +
       '<p class="period-tag">of ' + active + ' members · ' + pct + '%</p>' +
       parts +
-      '<div class="chart-slot" data-chart="lapse">' + lapseChart(risk.lapseByBand, view) + '</div>',
+      '<div class="chart-slot" data-chart="lapse">' + lapseChart(risk.lapseByBand, view) + '</div>' +
+      (view.compareYear && !view.renewalPriorReady ? '<p class="prior-missing">No prior-year data</p>' : ''),
       ' card-renewal kpi-renewal', 'renewal', 'View the member list', tip);
   }
 
@@ -1341,11 +1563,11 @@ function stepControl(step, enabled, compact, attrs) {
     var showMissed = !!(view.noShows && view.noShows.ready && view.noShows.noShows > 0);
     var visitTitle = showMissed ? 'Visits and no-shows' : 'Member and guest visits';
     return '<div class="detail-grid">' +
-      card('Events held', 'Events Held', numberBlock(String(view.events.value), view.events.tone) + '<div class="chart-slot" data-chart="event-types">' + eventTypeBars(view) + '</div>', ' card-events kpi-events', 'events', 'View the event list') +
-      card('Total event visits', 'Attendance', numberBlock(String(view.attendance.value), view.attendance.tone) + '<div class="chart-slot" data-chart="visits">' + chartFor(view, 'visits') + '</div>' + chartKey(legendItems(view)), ' card-attendance kpi-visits', 'attendance', 'View the visit list') +
+      card('Events held', 'Events Held', numberBlock(String(view.events.value), view.events.tone) + '<div class="chart-slot" data-chart="event-types">' + eventTypeBars(view) + '</div>' + periodLegend(view, '', false), ' card-events kpi-events', 'events', 'View the event list') +
+      card('Total event visits', 'Attendance', numberBlock(String(view.attendance.value), view.attendance.tone) + '<div class="chart-slot" data-chart="visits">' + chartFor(view, 'visits') + '</div>' + periodLegend(view, chartKey(legendItems(view)), true), ' card-attendance kpi-visits', 'attendance', 'View the visit list') +
       noShowCard(view) +
       renewalCard(view) +
-      card(visitTitle, visitTitle === 'Visits and no-shows' ? 'Visits and no-shows' : 'Attendance Distribution', '<div class="chart-slot" data-chart="split">' + visitSplit(view) + '</div>', ' card-pie', view.audience === 'No-show' || view.involvement === 'noshows' ? 'noshows' : 'attendance', view.audience === 'No-show' || view.involvement === 'noshows' ? 'View the no-show list' : 'View the visit list') +
+      card(visitTitle, visitTitle === 'Visits and no-shows' ? 'Visits and no-shows' : 'Attendance Distribution', '<div class="chart-slot" data-chart="split">' + visitSplit(view) + '</div>' + periodLegend(view, '', false), ' card-pie', view.audience === 'No-show' || view.involvement === 'noshows' ? 'noshows' : 'attendance', view.audience === 'No-show' || view.involvement === 'noshows' ? 'View the no-show list' : 'View the visit list') +
       '</div>';
   }
 

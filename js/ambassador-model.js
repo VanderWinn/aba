@@ -58,7 +58,8 @@
       folderStatus: '',
       actor: 'Avery Sample',
       openMenu: '',
-      period: ''
+      period: '',
+      compareYear: false
     };
   }
 
@@ -152,6 +153,59 @@
     }
     var month = MONTHS[Number(iso.slice(5, 7)) - 1];
     return multiYear ? month + ' ' + iso.slice(0, 4) : month;
+  }
+
+  function shiftIsoYear(value) {
+    var parts = String(value || '').split('-');
+    if (parts.length < 3) return String(value || '');
+    var year = Number(parts[0]) - 1;
+    var month = Number(parts[1]);
+    var day = Number(parts[2]);
+    var dim = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    if (day > dim) day = dim;
+    function pad(number) { return (number < 10 ? '0' : '') + number; }
+    return year + '-' + pad(month) + '-' + pad(day);
+  }
+
+  function priorActivity(source, state) {
+    state = state || defaultState();
+    var range = rangeFor(state, source && source.asOf);
+    var start = shiftIsoYear(range.start);
+    var end = shiftIsoYear(range.end);
+    var group = state.group || 'month';
+    var period = state.period ? (Number(String(state.period).slice(0, 4)) - 1) + String(state.period).slice(4) : '';
+    var earliest = '';
+    var rows = (source.signups || []).filter(function (row) {
+      if (cancelled(row) || !isIsoDate(row.date)) return false;
+      if (!earliest || row.date < earliest) earliest = row.date;
+      if (row.date < start || row.date > end) return false;
+      if (state.ambassador && row.name !== state.ambassador) return false;
+      if (state.eventType && row.eventType !== state.eventType) return false;
+      if (state.role && row.role !== state.role) return false;
+      if (period && periodKey(row.date, group) !== period) return false;
+      return true;
+    });
+    (source.signups || []).forEach(function (row) {
+      if (cancelled(row) || !isIsoDate(row.date)) return;
+      if (!earliest || row.date < earliest) earliest = row.date;
+    });
+    var byName = {};
+    var byPeriod = {};
+    rows.forEach(function (row) {
+      byName[row.name] = (byName[row.name] || 0) + 1;
+      var key = periodKey(row.date, group);
+      var aligned = (Number(String(key).slice(0, 4)) + 1) + String(key).slice(4);
+      if (!byPeriod[aligned]) byPeriod[aligned] = { name: aligned, label: periodLabel(row.date, group, false), value: 0 };
+      byPeriod[aligned].value += 1;
+    });
+    return {
+      ready: !!(earliest && earliest <= end),
+      start: start,
+      end: end,
+      count: rows.length,
+      byName: byName,
+      byPeriod: byPeriod
+    };
   }
 
   function shiftPeriods(source, state) {
@@ -486,6 +540,10 @@
   function apply(source, state, action) {
     var next = Object.assign({}, state);
     action = action || {};
+    if (action.type === 'compareYear') {
+      next.compareYear = action.on == null ? !next.compareYear : !!action.on;
+      return { state: next, error: '' };
+    }
     if (action.type === 'page') {
       next.page = action.page;
       next.openMenu = '';
@@ -537,6 +595,8 @@
     signupsIn: signupsIn,
     upcomingIn: upcomingIn,
     shiftPeriods: shiftPeriods,
+    priorActivity: priorActivity,
+    shiftIsoYear: shiftIsoYear,
     formatUpcoming: formatUpcoming,
     eventGroups: eventGroups,
     ownerOf: ownerOf,

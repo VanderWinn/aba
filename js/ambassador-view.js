@@ -127,14 +127,32 @@
     return '<aside class="side" id="filters">' + blocks + '</aside>';
   }
 
+  function compareButton(state) {
+    var on = !!(state && state.compareYear);
+    return '<button type="button" class="compare-year" data-compare-year aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="vs Previous Year">' +
+      (on ? '<span class="tick" aria-hidden="true">✓</span> ' : '') + 'vs Previous Year</button>';
+  }
+
+  function compareNote(state, ready) {
+    if (!state || !state.compareYear) return '';
+    if (!ready) return '<p class="prior-missing">No prior-year data</p>';
+    return '<div class="chart-key"><span class="key-item"><i style="background:#3F768B"></i>This period</span>' +
+      '<span class="key-item"><i class="key-prior"></i>Previous year</span></div>';
+  }
+
   function bars(rows, attr) {
     var max = 1;
-    rows.forEach(function (row) { if (row.value > max) max = row.value; });
+    rows.forEach(function (row) {
+      if (row.value > max) max = row.value;
+      if ((row.prior || 0) > max) max = row.prior;
+    });
     return '<div class="chart-slot">' + rows.map(function (row) {
-      var width = Math.max(4, Math.round((row.value / max) * 100));
+      var width = Math.max(row.value ? 4 : 0, Math.round((row.value / max) * 100));
+      var prior = row.prior == null ? '' : '<span class="prior-count" data-prior="1">' + row.prior + '</span>';
+      var priorBar = row.prior == null ? '' : '<span class="bar" data-prior="1" style="display:block;height:6px;width:' + Math.max(row.prior ? 4 : 0, Math.round(((row.prior || 0) / max) * 100)) + '%;background:#7D949C;border-radius:2px;grid-column:1 / -1"></span>';
       return '<button type="button" class="filter-hit tenure-hit' + (row.on ? ' is-on' : '') + '" ' + attr + '="' + esc(row.name) + '" aria-pressed="' + (row.on ? 'true' : 'false') + '">' +
-        '<span class="pl">' + esc(row.label || row.name) + '</span><span class="pv">' + row.value + '</span>' +
-        '<span class="bar" style="display:block;height:8px;width:' + width + '%;background:#3F768B;border-radius:2px;grid-column:1 / -1"></span></button>';
+        '<span class="pl">' + esc(row.label || row.name) + '</span><span class="pv">' + row.value + prior + '</span>' +
+        '<span class="bar" style="display:block;height:8px;width:' + width + '%;background:#3F768B;border-radius:2px;grid-column:1 / -1"></span>' + priorBar + '</button>';
     }).join('') + '</div>';
   }
 
@@ -169,7 +187,7 @@
       '<a class="nav-link" href="https://vanderwinn.github.io/aba-hospitality-signup/" target="_blank" rel="noopener noreferrer">Hospitality Sign-Up</a>' +
       '</nav></header><div class="shell"><div class="view-tabs" role="tablist">' +
       tab('overview', 'Overview', state) + tab('companies', 'My Companies', state) + tab('folders', 'Folder deliveries', state) +
-      '</div><div class="controls"><div class="dgroup"><span class="lab">Date range</span>' + rangeMenu(state) + '</div>' +
+      '</div><div class="controls"><div class="dgroup"><span class="lab">Date range</span>' + rangeMenu(state) + compareButton(state) + '</div>' +
       '<div class="dgroup"><span class="lab">Group by</span>' + groupControl(state) + '</div>' +
       (chips ? '<div class="filter-chips" aria-label="Active filters">' + chips + '</div>' : '') + clear + '</div>' +
       (message ? '<p class="no-matches" role="status">' + esc(message) + '</p>' : '') +
@@ -185,13 +203,28 @@
     var model = root.ABAAmbassador;
     var upcoming = model.upcomingIn(source, state);
     var events = model.eventGroups(source, state);
+    var prior = state.compareYear ? model.priorActivity(source, state) : null;
+    var periods = model.shiftPeriods(source, state);
+    if (prior && prior.ready) {
+      shiftBars.forEach(function (row) { row.prior = prior.byName[row.name] || 0; });
+      Object.keys(prior.byName).forEach(function (name) {
+        if (shiftBars.some(function (row) { return row.name === name; })) return;
+        shiftBars.push({ name: name, value: 0, prior: prior.byName[name], on: state.ambassador === name });
+      });
+      periods.forEach(function (row) { row.prior = prior.byPeriod[row.name] ? prior.byPeriod[row.name].value : 0; });
+      Object.keys(prior.byPeriod).forEach(function (key) {
+        if (periods.some(function (row) { return row.name === key; })) return;
+        periods.push({ name: key, label: prior.byPeriod[key].label, value: 0, prior: prior.byPeriod[key].value });
+      });
+    }
+    var note = compareNote(state, !!(prior && prior.ready));
     return '<div class="kpi-row">' +
       kpi('Events', numbers.events, 'events', 'Distinct events after canceled sign-ups are removed. Setup and cleanup at the same event count once. Events Worked is omitted. Volunteer sign-ups have no attendance or completion field.', '', 'kpi-events') +
       kpi('Shifts', numbers.shifts, 'shifts', 'One row per role. Setup and cleanup at the same event are two shifts.', '', 'kpi-visits') +
       kpi('Upcoming', numbers.upcoming, 'upcoming', 'Assignments on or after today, with the shift date and time.', numbers.shifts ? pct(numbers.upcoming, numbers.shifts) + ' of shifts' : '', 'kpi-members') +
       '</div><div class="chart-grid">' +
-      card('Shifts by ambassador', 'Click a name to filter. The count is shifts, not events.', bars(shiftBars, 'data-ambassador-bar'), '') +
-      card('Shifts by ' + groupLabel(state.group).toLowerCase(), 'Group by changes these buckets. Counts stay shifts.', bars(model.shiftPeriods(source, state), 'data-period'), '') +
+      card('Shifts by ambassador', 'Click a name to filter. The count is shifts, not events.', bars(shiftBars, 'data-ambassador-bar') + note, '') +
+      card('Shifts by ' + groupLabel(state.group).toLowerCase(), 'Group by changes these buckets. Counts stay shifts.', bars(periods, 'data-period') + note, '') +
       '</div><div class="chart-grid">' +
       card('Events', 'Canceled sign-ups are left out. Two roles on one date stay one event.', '<ul class="portal-list">' + events.map(function (row) {
         return '<li><button type="button" class="detail-link" data-event-bar="' + esc(row.eventType) + '">' +
