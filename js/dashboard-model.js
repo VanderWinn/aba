@@ -1654,7 +1654,8 @@
         if (!(directory && directory.membership && directory.membership.length && root.ABADirectory && root.ABADirectory.memberRecords)) {
           return data.businessTypes || [];
         }
-        var lines = root.ABADirectory.memberRecords(directory, view, { start: measure.start, end: measure.end, useFlow: true }, 'active');
+        var bizMode = view.flow === 'lost' ? 'lost' : 'active';
+        var lines = root.ABADirectory.memberRecords(directory, view, { start: measure.start, end: measure.end, useFlow: true }, bizMode);
         var counts = {};
         lines.forEach(function (row) {
           var parts = String(row.category || '').split(' | ').filter(Boolean);
