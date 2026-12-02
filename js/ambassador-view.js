@@ -129,8 +129,8 @@
 
   function compareButton(state) {
     var on = !!(state && state.compareYear);
-    return '<button type="button" class="compare-year" data-compare-year aria-pressed="' + (on ? 'true' : 'false') + '">' +
-      (on ? '<span class="tick" aria-hidden="true">✓</span> ' : '') + 'Compare to previous year</button>';
+    return '<button type="button" class="compare-year" data-compare-year aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="vs Previous Year">' +
+      (on ? '<span class="tick" aria-hidden="true">✓</span> ' : '') + 'vs Previous Year</button>';
   }
 
   function compareNote(state, ready) {

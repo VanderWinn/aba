@@ -531,8 +531,8 @@ function stepControl(step, enabled, compact, attrs) {
 
   function compareButton(view) {
     var on = !!(view && view.compareYear);
-    return '<button type="button" class="compare-year" data-compare-year aria-pressed="' + (on ? 'true' : 'false') + '">' +
-      (on ? '<span class="tick" aria-hidden="true">✓</span> ' : '') + 'Compare to previous year</button>';
+    return '<button type="button" class="compare-year" data-compare-year aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="vs Previous Year">' +
+      (on ? '<span class="tick" aria-hidden="true">✓</span> ' : '') + 'vs Previous Year</button>';
   }
 
   function compareOn(view) {

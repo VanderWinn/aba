@@ -84,7 +84,7 @@ test('every dashboard graph stays single-series until compare is on', () => {
   assert.equal(off.includes('beside the previous year'), false);
   ['membership', 'events'].forEach(function (page) {
     const html = paint(dash.applyAction(data, dash.defaultState(data), { type: 'page', page: page }));
-    assert.match(html, /Compare to previous year/);
+    assert.match(html, /aria-label="vs Previous Year">(?:<span class="tick" aria-hidden="true">✓<\/span> )?vs Previous Year</);
     assert.match(html, /aria-pressed="false"/);
     assert.equal(html.includes('data-prior="1"'), false);
   });
@@ -144,12 +144,15 @@ test('ambassador charts follow the same toggle and skip a missing prior year', (
   const quiet = sandbox.ABAAmbassadorView.render(source, off, ambassadors.metrics(source, off), '');
   assert.match(quiet, /Date range<\/span>[\s\S]*?data-compare-year/);
   assert.equal(quiet.split('</header>')[0].includes('data-compare-year'), false);
+  assert.match(quiet, /aria-label="vs Previous Year">vs Previous Year</);
   assert.match(quiet, /aria-pressed="false"/);
   assert.equal(quiet.includes('data-prior="1"'), false);
   const on = Object.assign({}, off, { compareYear: true });
   const empty = ambassadors.priorActivity(source, on);
   assert.equal(empty.ready, false);
   const html = sandbox.ABAAmbassadorView.render(source, on, ambassadors.metrics(source, on), '');
+  assert.match(html, /aria-label="vs Previous Year"/);
+  assert.match(html, /vs Previous Year</);
   assert.match(html, /aria-pressed="true"/);
   assert.match(html, /No prior-year data/);
   assert.match(html, /Shifts by ambassador/);
