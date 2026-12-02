@@ -92,12 +92,9 @@
 
   function ambassadorChoices(source, state) {
     var model = root.ABAAmbassador;
-    var page = state.page;
+    var page = state.page === 'folders' ? 'folders' : 'overview';
     var rows;
-    if (page === 'companies') {
-      var coverage = model.companiesFor(source, Object.assign({}, state, { ambassador: '', company: '', folderStatus: '' }));
-      rows = countBy(coverage.filter(function (row) { return row.ambassador; }), 'ambassador');
-    } else if (page === 'folders') {
+    if (page === 'folders') {
       var deliveries = model.deliveriesIn(source, Object.assign({}, state, { ambassador: '', company: '', folderStatus: '' }));
       rows = countBy(deliveries.filter(function (row) { return row.ambassador; }), 'ambassador');
     } else {
@@ -119,7 +116,7 @@
 
   function sideFilters(source, state) {
     var model = root.ABAAmbassador;
-    var page = state.page;
+    var page = state.page === 'folders' ? 'folders' : 'overview';
     var blocks = '';
     if (page === 'overview') {
       var signups = model.signupsIn(source, Object.assign({}, state, { ambassador: '', eventType: '', role: '' }));
@@ -132,10 +129,6 @@
       });
       blocks += checks('Event type', Object.keys(types).map(function (name) { return { name: name, count: Object.keys(types[name]).length }; }), 'data-event-option', state.eventType);
       blocks += checks('Role', Object.keys(roles).map(function (name) { return { name: name, count: roles[name] }; }), 'data-role-option', state.role);
-    } else if (page === 'companies') {
-      var coverage = model.companiesFor(source, Object.assign({}, state, { ambassador: '', company: '', folderStatus: '' }));
-      blocks += checks('Company', coverage.map(function (row) { return { name: row.company, count: 1 }; }), 'data-company-option', state.company);
-      blocks += checks('Coverage', [{ name: 'Uncovered', count: coverage.filter(function (row) { return row.uncovered; }).length }], 'data-folder-option', state.folderStatus);
     } else {
       var deliveries = model.deliveriesIn(source, Object.assign({}, state, { ambassador: '', company: '', folderStatus: '' }));
       var statuses = ['Not started', 'Assigned', 'Delivered'].map(function (name) {
@@ -143,15 +136,19 @@
       });
       blocks += checks('Company', countBy(deliveries, 'company'), 'data-company-option', state.company);
       blocks += checks('Folder status', statuses, 'data-folder-option', state.folderStatus);
+      blocks += actingAs(source, state);
     }
+    return '<aside class="side" id="filters">' + blocks + '</aside>';
+  }
+
+  function actingAs(source, state) {
     var actors = [];
     (source.signups || []).forEach(function (row) { if (actors.indexOf(row.name) === -1) actors.push(row.name); });
-    blocks += '<div class="rail-block"><div class="h">Acting as' + hint('The shared portal password cannot tell an ambassador, a committee lead, and the folder team apart. AMBASSADOR_ROLE_LISTS is the working name list for this preview.') + '</div>' +
+    return '<div class="rail-block"><div class="h">Acting as' + hint('The shared portal password cannot tell an ambassador, a committee lead, and the folder team apart. AMBASSADOR_ROLE_LISTS is the working name list for this preview.') + '</div>' +
       actors.map(function (name) {
         var on = state.actor === name;
         return '<label class="check"><input type="radio" name="actor" data-actor="' + esc(name) + '"' + (on ? ' checked' : '') + '> ' + esc(name) + (on ? ' <span class="tick">✓</span>' : '') + '</label>';
       }).join('') + '</div>';
-    return '<aside class="side" id="filters">' + blocks + '</aside>';
   }
 
   function compareButton(state) {
@@ -185,15 +182,12 @@
 
   function render(source, state, numbers, message) {
     var model = root.ABAAmbassador;
-    var page = state.page || 'overview';
+    var page = state.page === 'folders' ? 'folders' : 'overview';
     var chips = '';
-    if (page === 'overview' || page === 'companies' || page === 'folders') {
-      if (state.ambassador) chips += chip('Ambassador: ' + state.ambassador, 'ambassador');
-    }
+    if (state.ambassador) chips += chip('Ambassador: ' + state.ambassador, 'ambassador');
     if (page === 'overview' && state.eventType) chips += chip('Event type: ' + state.eventType, 'eventType');
     if (page === 'overview' && state.role) chips += chip('Role: ' + state.role, 'role');
-    if ((page === 'companies' || page === 'folders') && state.company) chips += chip('Company: ' + state.company, 'company');
-    if (page === 'companies' && state.folderStatus === 'Uncovered') chips += chip('Coverage: Uncovered', 'folderStatus');
+    if (page === 'folders' && state.company) chips += chip('Company: ' + state.company, 'company');
     if (page === 'folders' && state.folderStatus && state.folderStatus !== 'Uncovered') chips += chip('Folder status: ' + state.folderStatus, 'folderStatus');
     if (state.rangeKind && state.rangeKind !== 'fy') chips += chip('Date range: ' + rangeFace(state), 'range');
     if (state.period) chips += chip('Period: ' + model.labelForPeriod(state.period, state.group), 'period');
@@ -205,15 +199,15 @@
     var shiftBars = Object.keys(byName).map(function (name) {
       return { name: name, value: byName[name], on: state.ambassador === name };
     });
-    var body = page === 'companies' ? companiesPage(source, state, numbers) : (page === 'folders' ? foldersPage(source, state, numbers) : overviewPage(source, state, numbers, shiftBars));
-    var cols = page === 'folders' ? ' cols-4' : (page === 'companies' ? ' cols-2' : ' cols-3');
+    var body = page === 'folders' ? foldersPage(source, state, numbers) : overviewPage(source, state, numbers, shiftBars);
+    var cols = page === 'folders' ? ' cols-4' : ' cols-3';
     return '<header class="docbar"><div class="brand-wrap"><a class="mark" href="https://adabusinessassociation.com/" target="_blank" rel="noopener noreferrer" aria-label="Ada Business Association website"><img src="../assets/aba-logo.png" alt=""></a><a class="brand" href="../"><span class="brand-full">Board &amp; Committee Portal</span></a>' +
       (source.example ? '<span class="example-badge">Example data</span>' : '') + '</div><nav class="topnav" aria-label="Portal">' +
       '<a class="nav-link" href="../dashboard/">Dashboard</a>' +
       '<a class="nav-link on" href="./" aria-current="page">Ambassadors</a>' +
       '<a class="nav-link" href="../hospitality/">Hospitality Sign-Up</a>' +
       '</nav></header><div class="shell"><div class="view-tabs" role="tablist">' +
-      tab('overview', 'Overview', state) + tab('companies', 'My Companies', state) + tab('folders', 'Folder deliveries', state) +
+      tab('overview', 'Overview', state) + tab('folders', 'Folder deliveries', state) +
       '</div><div class="controls"><div class="dgroup"><span class="lab">Date range</span>' + rangeMenu(state) + compareButton(state) + '</div>' +
       '<div class="dgroup"><span class="lab">Group by</span>' + groupControl(state) + '</div>' +
       ambassadorSelect(source, state) +
@@ -267,39 +261,19 @@
       card('Shifts by ' + groupLabel(state.group).toLowerCase(), 'Group by changes these buckets. Counts stay shifts.', bars(periods, 'data-period') + note, '') +
       card('Upcoming', 'Click a row to filter to that ambassador.', agenda(upcoming, state) +
         '<p class="card-foot"><button type="button" class="detail-link" data-drill="upcoming">View records</button></p>', ' card-upcoming') +
+      card('Companies', 'Directory members. The ambassador filter narrows this list.', companyList(model.ownersIn(source, state)) +
+        '<p class="card-foot"><button type="button" class="detail-link" data-drill="companies">View records</button></p>', ' card-companies') +
       '</div>';
   }
 
-  function companiesPage(source, state, numbers) {
-    var model = root.ABAAmbassador;
-    var rows = model.companiesFor(source, state);
-    var lead = model.isLead(source, state.actor);
-    var names = [];
-    (source.signups || []).forEach(function (row) { if (names.indexOf(row.name) === -1) names.push(row.name); });
-    var scope = numbers.uncovered + numbers.covered;
-    var kpis = lead
-      ? kpi('Uncovered', numbers.uncovered, 'uncovered', 'Directory members with no ambassador owner.', pct(numbers.uncovered, scope) + ' of directory', 'kpi-renewal') +
-        kpi('Covered', numbers.covered, 'covered', 'Companies that currently have an owner.', pct(numbers.covered, scope) + ' of directory', 'kpi-net')
-      : kpi('My companies', numbers.covered, 'mine', 'Companies this person owns.', pct(numbers.covered, scope) + ' of the list', 'kpi-net') +
-        kpi('Uncovered available', numbers.uncovered, 'uncovered', 'Uncovered companies this person can claim.', pct(numbers.uncovered, scope) + ' of the list', 'kpi-renewal');
-    return '<div class="kpi-row">' + kpis +
-      '</div>' + card('Directory members', lead ? 'Every company, with its owner. Reassign is for the committee lead.' : 'Your companies are first. Then uncovered companies you can claim.',
-      '<table class="drill-table"><thead><tr><th>Company</th><th>Owner</th><th></th></tr></thead><tbody>' +
-      rows.map(function (row) {
-        var owner = row.uncovered ? 'Uncovered' : '<button type="button" class="detail-link" data-ambassador-bar="' + esc(row.ambassador) + '">' + esc(row.ambassador) + '</button>';
-        var action = row.uncovered
-          ? '<button type="button" data-claim="' + esc(row.company) + '">Claim</button>'
-          : (lead ? reassignMenu(state, row.company, names) : '');
-        return '<tr><td><button type="button" class="detail-link" data-company-bar="' + esc(row.company) + '">' + esc(row.company) + '</button></td><td>' + owner + '</td><td>' + action + '</td></tr>';
-      }).join('') + '</tbody></table><p class="card-foot"><button type="button" class="detail-link" data-drill="companies">View records</button></p>', '');
-  }
-
-  function reassignMenu(state, company, names) {
-    var open = state.openMenu === 'reassign:' + company;
-    return '<div class="multi' + (open ? ' is-open' : '') + '"><button type="button" class="multi-face" data-menu-toggle="reassign:' + esc(company) + '" aria-expanded="' + (open ? 'true' : 'false') + '">Reassign</button>' +
-      '<div class="multi-pop"' + (open ? '' : ' hidden') + '>' + names.map(function (name) {
-        return '<button type="button" data-reassign-company="' + esc(company) + '" data-reassign-name="' + esc(name) + '">' + esc(name) + '</button>';
-      }).join('') + '</div></div>';
+  function companyList(rows) {
+    if (!rows.length) return '<p class="agenda-empty">No companies</p>';
+    return '<ul class="company-list">' + rows.map(function (row) {
+      var owner = row.uncovered
+        ? '<span class="company-owner is-open">Uncovered</span>'
+        : '<button type="button" class="company-owner" data-ambassador-bar="' + esc(row.ambassador) + '">' + esc(row.ambassador) + '</button>';
+      return '<li class="company-row"><span class="company-name">' + esc(row.company) + '</span>' + owner + '</li>';
+    }).join('') + '</ul>';
   }
 
   function foldersPage(source, state, numbers) {

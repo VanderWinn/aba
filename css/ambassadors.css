@@ -28,12 +28,13 @@
   min-height: min-content;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: minmax(min-content, 1fr) auto;
+  grid-template-rows: minmax(min-content, 1fr) auto auto;
   gap: 12px;
   align-items: stretch;
 }
 #amb .amb-board > .card { min-height: min-content; height: 100%; overflow: visible; }
-#amb .amb-board > .card-upcoming { grid-column: 1 / -1; height: auto; }
+#amb .amb-board > .card-upcoming,
+#amb .amb-board > .card-companies { grid-column: 1 / -1; height: auto; }
 #amb .amb-board .bodycol,
 #amb .main > .card .bodycol {
   flex: 1 1 auto;
@@ -43,7 +44,8 @@
   gap: 8px;
   overflow: visible;
 }
-#amb .card-upcoming .bodycol { flex: 0 0 auto; gap: 4px; }
+#amb .card-upcoming .bodycol,
+#amb .card-companies .bodycol { flex: 0 0 auto; gap: 4px; }
 #amb .main > .card {
   flex: 1 1 auto;
   min-height: min-content;
@@ -111,6 +113,34 @@
 #amb .agenda-date, #amb .agenda-name { font-weight: 700; color: var(--deep); }
 #amb .agenda-time, #amb .agenda-role { font-weight: 600; color: var(--soft); font-size: 13px; }
 #amb .agenda-empty { margin: 0; padding: 6px 2px 2px; color: var(--soft); font-size: 13px; font-weight: 650; }
+#amb .company-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 28px;
+}
+#amb .company-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 2px;
+  border-bottom: 1px solid var(--line);
+}
+#amb .company-name { font-weight: 700; color: var(--deep); }
+#amb .company-owner {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--aba-teal-dark);
+  text-align: right;
+}
+#amb .company-owner.is-open { color: var(--soft); font-weight: 650; }
+#amb .company-owner:hover { text-decoration: underline; text-underline-offset: 2px; }
 #amb .multi-pop button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 4px; }
 @media (max-width: 900px) {
   #amb .agenda-row { grid-template-columns: 8.5rem 8.75rem minmax(0, 1fr); }
@@ -119,7 +149,9 @@
 @media (max-width: 800px) {
   #amb { height: auto; overflow: visible; }
   #amb .amb-board { grid-template-columns: 1fr; grid-template-rows: none; }
-  #amb .amb-board > .card-upcoming { grid-column: auto; }
+  #amb .amb-board > .card-upcoming,
+  #amb .amb-board > .card-companies { grid-column: auto; }
+  #amb .company-list { grid-template-columns: 1fr; }
   #amb .main.cols-3 .kpi-row, #amb .main.cols-2 .kpi-row { grid-template-columns: 1fr; }
   #amb .side { width: auto; border-right: 0; }
 }
