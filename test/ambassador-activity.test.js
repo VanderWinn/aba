@@ -53,14 +53,24 @@ test('two shifts at one event count as one event and two shifts', () => {
   assert.equal(html.includes('data-event-bar'), false);
   assert.equal(html.includes('Set-Up + Clean-Up'), false);
   assert.match(html, /class="pseg"/);
-  assert.match(html, /class="side"/);
+  assert.equal(html.includes('class="side"'), false);
+  assert.equal(html.includes('data-event-option'), false);
+  assert.equal(html.includes('data-role-option'), false);
+  assert.equal(html.includes('Shifts by month'), false);
+  assert.match(html, /Events by month/);
+  assert.match(html, /Shifts by role/);
+  assert.match(html, /data-event-type="Lunch &amp; Learn"/);
+  assert.match(html, /data-event-type="Happy Hour"/);
+  assert.match(html, /data-event-type="Ribbon Cutting"/);
+  assert.match(html, /data-role-bar="Set-Up"/);
+  assert.match(html, /class="chart-key"/);
   assert.match(html, /class="amb-board"/);
   assert.match(html, /class="agenda"/);
   assert.match(html, /class="agenda-date">Wed Dec 9</);
   assert.match(html, /class="agenda-time">4:30–6:30 PM</);
   assert.match(html, /class="agenda-name">Blake Placeholder</);
   assert.match(html, /class="agenda-role">Networking Ambassador</);
-  assert.equal((html.match(/<section class="card/g) || []).length, 7);
+  assert.equal((html.match(/<section class="card/g) || []).length, 8);
   assert.equal(html.includes('My Companies'), false);
   assert.equal(html.includes('data-amb-page="companies"'), false);
   assert.equal(html.includes('Acting as'), false);
@@ -76,6 +86,7 @@ test('two shifts at one event count as one event and two shifts', () => {
   assert.match(folders, /Blake Placeholder/);
   assert.match(folders, /Assigned to/);
   assert.match(folders, /Casey Demo/);
+  assert.match(folders, /class="side"/);
   assert.match(folders, /Acting as/);
   assert.equal(folders.includes('>Role<'), false);
   assert.match(folders, /data-ambassador-select/);
@@ -98,6 +109,12 @@ test('two shifts at one event count as one event and two shifts', () => {
   const typed = viewApi.render(source, Object.assign(api.defaultState(), { eventType: 'Lunch & Learn' }), api.metrics(source, Object.assign(api.defaultState(), { eventType: 'Lunch & Learn' })), '');
   assert.match(typed, /company-name">Harbor &amp; Co\./);
   assert.match(typed, /company-name">Elm Goods/);
+  assert.match(typed, /stack-seg is-on" data-event-type="Lunch &amp; Learn"/);
+  assert.match(typed, /key-item is-on" data-event-type="Lunch &amp; Learn"/);
+  const roleOn = viewApi.render(source, Object.assign(api.defaultState(), { role: 'Set-Up' }), api.metrics(source, Object.assign(api.defaultState(), { role: 'Set-Up' })), '');
+  assert.match(roleOn, /tenure-hit is-on" data-role-bar="Set-Up"/);
+  const periodOn = viewApi.render(source, Object.assign(api.defaultState(), { period: '2026-11' }), api.metrics(source, Object.assign(api.defaultState(), { period: '2026-11' })), '');
+  assert.match(periodOn, /stack-label is-on" data-period="2026-11"/);
   const retired = viewApi.render(source, Object.assign(api.defaultState(), { page: 'companies' }), api.metrics(source, api.defaultState()), '');
   assert.equal(retired.includes('My Companies'), false);
   assert.equal(retired.includes('data-amb-page="companies"'), false);
@@ -174,6 +191,22 @@ test('the folder ambassador is the current owner after a claim and a reassign', 
   assert.equal(moved.ambassador, 'Drew Fictitious');
   assert.equal(moved.assignedTo, 'Casey Demo');
   assert.equal(moved.completedBy, '');
+});
+
+test('event stacks count distinct events by type and keep every period clickable', () => {
+  const source = fresh();
+  const stacks = api.eventStacks(source, api.defaultState());
+  assert.equal(stacks.types.join('|'), ['Happy Hour', 'Lunch & Learn', 'Ribbon Cutting'].join('|'));
+  assert.equal(stacks.periods.map(function (row) { return row.name + ':' + row.total; }).join('|'), '2026-11:2|2026-12:1');
+  const nov = stacks.periods[0].segments.filter(function (segment) { return segment.value; }).map(function (segment) { return segment.type + ':' + segment.value; });
+  assert.equal(nov.join('|'), 'Lunch & Learn:1|Ribbon Cutting:1');
+  const narrowed = api.eventStacks(source, Object.assign(api.defaultState(), { eventType: 'Happy Hour', period: '2026-11' }));
+  assert.equal(narrowed.periods.map(function (row) { return row.name; }).join('|'), '2026-11|2026-12');
+  assert.equal(narrowed.types.join('|'), stacks.types.join('|'));
+  const quarter = api.eventStacks(source, Object.assign(api.defaultState(), { group: 'quarter' }));
+  assert.equal(quarter.periods.length, 1);
+  assert.equal(quarter.periods[0].label, 'Q4');
+  assert.equal(quarter.periods[0].total, 3);
 });
 
 test('overview companies follow the ambassador filter and there is no My Companies tab', () => {
@@ -371,9 +404,19 @@ test('clicking every mark keeps the record list equal to the card', async () => 
     }
     const overviewScroll = await page.evaluate(function () { return document.documentElement.scrollHeight - window.innerHeight; });
     assert.ok(overviewScroll <= 0, 'overview scrolls by ' + overviewScroll);
-    await page.locator('[data-event-option="Lunch & Learn"]').check();
+    assert.equal(await page.locator('.side').count(), 0);
+    await page.locator('.chart-key [data-event-type="Happy Hour"]').click();
+    await page.waitForSelector('.filter-chip');
     await listMatches('Events');
-    await page.locator('[data-role-option="Set-Up"]').check();
+    await page.locator('.chart-key [data-event-type="Happy Hour"]').click();
+    await page.locator('[data-period="2026-11"]').first().click();
+    await page.waitForSelector('.filter-chip');
+    await listMatches('Shifts');
+    await page.locator('[data-period="2026-11"]').first().click();
+    await page.locator('[data-event-type="Lunch & Learn"]').first().click();
+    await page.waitForSelector('.filter-chip');
+    await listMatches('Events');
+    await page.locator('[data-role-bar="Set-Up"]').click();
     await listMatches('Shifts');
     await page.locator('[data-menu-toggle="range"]').click();
     await page.locator('[data-range="last12"]').check();

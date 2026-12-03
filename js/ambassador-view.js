@@ -116,28 +116,13 @@
 
   function sideFilters(source, state) {
     var model = root.ABAAmbassador;
-    var page = state.page === 'folders' ? 'folders' : 'overview';
-    var blocks = '';
-    if (page === 'overview') {
-      var signups = model.signupsIn(source, Object.assign({}, state, { ambassador: '', eventType: '', role: '' }));
-      var types = {};
-      var roles = {};
-      signups.forEach(function (row) {
-        types[row.eventType] = types[row.eventType] || {};
-        types[row.eventType][row.eventType + '|' + row.date] = true;
-        roles[row.role] = (roles[row.role] || 0) + 1;
-      });
-      blocks += checks('Event type', Object.keys(types).map(function (name) { return { name: name, count: Object.keys(types[name]).length }; }), 'data-event-option', state.eventType);
-      blocks += checks('Role', Object.keys(roles).map(function (name) { return { name: name, count: roles[name] }; }), 'data-role-option', state.role);
-    } else {
-      var deliveries = model.deliveriesIn(source, Object.assign({}, state, { ambassador: '', company: '', folderStatus: '' }));
-      var statuses = ['Not started', 'Assigned', 'Delivered'].map(function (name) {
-        return { name: name, count: deliveries.filter(function (row) { return row.status === name; }).length };
-      });
-      blocks += checks('Company', countBy(deliveries, 'company'), 'data-company-option', state.company);
-      blocks += checks('Folder status', statuses, 'data-folder-option', state.folderStatus);
-      blocks += actingAs(source, state);
-    }
+    var deliveries = model.deliveriesIn(source, Object.assign({}, state, { ambassador: '', company: '', folderStatus: '' }));
+    var statuses = ['Not started', 'Assigned', 'Delivered'].map(function (name) {
+      return { name: name, count: deliveries.filter(function (row) { return row.status === name; }).length };
+    });
+    var blocks = checks('Company', countBy(deliveries, 'company'), 'data-company-option', state.company) +
+      checks('Folder status', statuses, 'data-folder-option', state.folderStatus) +
+      actingAs(source, state);
     return '<aside class="side" id="filters">' + blocks + '</aside>';
   }
 
@@ -155,13 +140,6 @@
     var on = !!(state && state.compareYear);
     return '<button type="button" class="compare-year" data-compare-year aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="vs Previous Year">' +
       (on ? '<span class="tick" aria-hidden="true">✓</span> ' : '') + 'vs Previous Year</button>';
-  }
-
-  function compareNote(state, ready) {
-    if (!state || !state.compareYear) return '';
-    if (!ready) return '<p class="prior-missing">No prior-year data</p>';
-    return '<div class="chart-key"><span class="key-item"><i style="background:#3F768B"></i>This period</span>' +
-      '<span class="key-item"><i class="key-prior"></i>Previous year</span></div>';
   }
 
   function bars(rows, attr) {
@@ -193,14 +171,15 @@
     if (state.period) chips += chip('Period: ' + model.labelForPeriod(state.period, state.group), 'period');
     var filtersOn = !!(state.ambassador || state.eventType || state.role || state.company || state.folderStatus || state.period || (state.rangeKind && state.rangeKind !== 'fy'));
     var clear = filtersOn ? '<button type="button" class="clear-filters" data-clear="all">Clear selections</button>' : '';
-    var signups = model.signupsIn(source, state);
+    var named = model.signupsIn(source, Object.assign({}, state, { ambassador: '' }));
     var byName = {};
-    signups.forEach(function (row) { byName[row.name] = (byName[row.name] || 0) + 1; });
+    named.forEach(function (row) { byName[row.name] = (byName[row.name] || 0) + 1; });
     var shiftBars = Object.keys(byName).map(function (name) {
       return { name: name, value: byName[name], on: state.ambassador === name };
     });
     var body = page === 'folders' ? foldersPage(source, state, numbers) : overviewPage(source, state, numbers, shiftBars);
     var cols = page === 'folders' ? ' cols-4' : ' cols-3';
+    var side = page === 'folders' ? sideFilters(source, state) : '';
     return '<header class="docbar"><div class="brand-wrap"><a class="mark" href="https://adabusinessassociation.com/" target="_blank" rel="noopener noreferrer" aria-label="Ada Business Association website"><img src="../assets/aba-logo.png" alt=""></a><a class="brand" href="../"><span class="brand-full">Board &amp; Committee Portal</span></a>' +
       (source.example ? '<span class="example-badge">Example data</span>' : '') + '</div><nav class="topnav" aria-label="Portal">' +
       '<a class="nav-link" href="../dashboard/">Dashboard</a>' +
@@ -213,7 +192,7 @@
       ambassadorSelect(source, state) +
       (chips ? '<div class="filter-chips" aria-label="Active filters">' + chips + '</div>' : '') + clear + '</div>' +
       (message ? '<p class="no-matches" role="status">' + esc(message) + '</p>' : '') +
-      '<div class="body">' + sideFilters(source, state) + '<div class="main' + cols + '" id="content">' + body + '</div></div></div>';
+      '<div class="body' + (page === 'overview' ? ' is-wide' : '') + '">' + side + '<div class="main' + cols + '" id="content">' + body + '</div></div></div>';
   }
 
   function tab(id, label, state) {
@@ -234,31 +213,69 @@
     }).join('') + '</ul>';
   }
 
+  var TYPE_COLORS = ['#3F768B', '#24785F', '#3D5A80', '#8A5A12', '#6B4C7A', '#B84734'];
+
+  function typeColor(types, type) {
+    var index = types.indexOf(type);
+    return TYPE_COLORS[(index < 0 ? 0 : index) % TYPE_COLORS.length];
+  }
+
+  function roleBars(source, state) {
+    var rows = root.ABAAmbassador.signupsIn(source, Object.assign({}, state, { role: '' }));
+    var counts = {};
+    rows.forEach(function (row) {
+      if (!row.role) return;
+      counts[row.role] = (counts[row.role] || 0) + 1;
+    });
+    return Object.keys(counts).sort().map(function (name) {
+      return { name: name, value: counts[name], on: state.role === name };
+    });
+  }
+
+  function stackChart(source, state, priorReady) {
+    var model = root.ABAAmbassador;
+    var stack = model.eventStacks(source, state);
+    var max = 1;
+    stack.periods.forEach(function (period) { if (period.total > max) max = period.total; });
+    var columns = stack.periods.map(function (period) {
+      var periodOn = state.period === period.name;
+      var periodDim = state.period && !periodOn;
+      var segs = period.segments.filter(function (segment) { return segment.value > 0; }).map(function (segment) {
+        var height = Math.max(14, Math.round((segment.value / max) * 100));
+        var on = state.eventType === segment.type;
+        var dim = periodDim || (state.eventType && !on);
+        return '<button type="button" class="stack-seg' + (on ? ' is-on' : '') + (dim ? ' is-dim' : '') + '" data-event-type="' + esc(segment.type) + '" aria-pressed="' + (on ? 'true' : 'false') + '" style="height:' + height + '%;background:' + typeColor(stack.types, segment.type) + '" title="' + esc(segment.type + ' · ' + segment.value) + '"></button>';
+      }).join('');
+      return '<div class="stack-col' + (periodDim ? ' is-dim' : '') + '"><button type="button" class="stack-total' + (periodOn ? ' is-on' : '') + '" data-period="' + esc(period.name) + '" aria-pressed="' + (periodOn ? 'true' : 'false') + '">' + period.total + '</button><div class="stack-bar">' + segs + '</div><button type="button" class="stack-label' + (periodOn ? ' is-on' : '') + '" data-period="' + esc(period.name) + '" aria-pressed="' + (periodOn ? 'true' : 'false') + '">' + esc(period.label) + '</button></div>';
+    }).join('');
+    var legend = '<div class="chart-key">' + stack.types.map(function (type) {
+      var on = state.eventType === type;
+      return '<button type="button" class="key-item' + (on ? ' is-on' : '') + '" data-event-type="' + esc(type) + '" aria-pressed="' + (on ? 'true' : 'false') + '"><i style="background:' + typeColor(stack.types, type) + '"></i>' + esc(type) + '</button>';
+    }).join('') + (state.compareYear && priorReady ? '<span class="key-item"><i class="key-prior"></i>Previous year</span>' : '') + '</div>';
+    var missing = state.compareYear && !priorReady ? '<p class="prior-missing">No prior-year data</p>' : '';
+    return '<div class="stack-plot">' + columns + '</div>' + legend + missing;
+  }
+
   function overviewPage(source, state, numbers, shiftBars) {
     var model = root.ABAAmbassador;
     var upcoming = model.upcomingIn(source, state);
     var prior = state.compareYear ? model.priorActivity(source, state) : null;
-    var periods = model.shiftPeriods(source, state);
     if (prior && prior.ready) {
       shiftBars.forEach(function (row) { row.prior = prior.byName[row.name] || 0; });
       Object.keys(prior.byName).forEach(function (name) {
         if (shiftBars.some(function (row) { return row.name === name; })) return;
         shiftBars.push({ name: name, value: 0, prior: prior.byName[name], on: state.ambassador === name });
       });
-      periods.forEach(function (row) { row.prior = prior.byPeriod[row.name] ? prior.byPeriod[row.name].value : 0; });
-      Object.keys(prior.byPeriod).forEach(function (key) {
-        if (periods.some(function (row) { return row.name === key; })) return;
-        periods.push({ name: key, label: prior.byPeriod[key].label, value: 0, prior: prior.byPeriod[key].value });
-      });
     }
-    var note = compareNote(state, !!(prior && prior.ready));
+    var periodName = groupLabel(state.group).toLowerCase();
     return '<div class="kpi-row">' +
       kpi('Events', numbers.events, 'events', 'Distinct events after canceled sign-ups are removed. Setup and cleanup at the same event count once. Events Worked is omitted. Volunteer sign-ups have no attendance or completion field.', '', 'kpi-events') +
       kpi('Shifts', numbers.shifts, 'shifts', 'One row per role. Setup and cleanup at the same event are two shifts.', '', 'kpi-visits') +
       kpi('Upcoming', numbers.upcoming, 'upcoming', 'Assignments on or after today, with the shift date and time.', numbers.shifts ? pct(numbers.upcoming, numbers.shifts) + ' of shifts' : '', 'kpi-members') +
       '</div><div class="amb-board">' +
-      card('Shifts by ambassador', 'Click a name to filter. The count is shifts, not events.', bars(shiftBars, 'data-ambassador-bar') + note, '') +
-      card('Shifts by ' + groupLabel(state.group).toLowerCase(), 'Group by changes these buckets. Counts stay shifts.', bars(periods, 'data-period') + note, '') +
+      card('Events by ' + periodName, 'Each bar is distinct events. Click a color to filter by event type, or the period name to filter by ' + periodName + '.', stackChart(source, state, !!(prior && prior.ready)), ' card-events-stack') +
+      card('Shifts by ambassador', 'Click a name to filter. The count is shifts, not events.', bars(shiftBars, 'data-ambassador-bar'), ' card-shifts') +
+      card('Shifts by role', 'Click a role to filter. The count is shifts.', bars(roleBars(source, state), 'data-role-bar'), ' card-roles') +
       card('Upcoming', 'Click a row to filter to that ambassador.', agenda(upcoming, state) +
         '<p class="card-foot"><button type="button" class="detail-link" data-drill="upcoming">View records</button></p>', ' card-upcoming') +
       card('Companies', 'Directory members. The ambassador filter narrows this list.', companyList(model.ownersIn(source, state)) +
