@@ -241,12 +241,11 @@
       var periodOn = state.period === period.name;
       var periodDim = state.period && !periodOn;
       var segs = period.segments.filter(function (segment) { return segment.value > 0; }).map(function (segment) {
-        var height = Math.max(14, Math.round((segment.value / max) * 100));
         var on = state.eventType === segment.type;
         var dim = periodDim || (state.eventType && !on);
-        return '<button type="button" class="stack-seg' + (on ? ' is-on' : '') + (dim ? ' is-dim' : '') + '" data-event-type="' + esc(segment.type) + '" aria-pressed="' + (on ? 'true' : 'false') + '" style="height:' + height + '%;background:' + typeColor(stack.types, segment.type) + '" title="' + esc(segment.type + ' · ' + segment.value) + '"></button>';
+        return '<button type="button" class="stack-seg' + (on ? ' is-on' : '') + (dim ? ' is-dim' : '') + '" data-event-type="' + esc(segment.type) + '" aria-pressed="' + (on ? 'true' : 'false') + '" style="flex:' + segment.value + ' 1 0;background:' + typeColor(stack.types, segment.type) + '" title="' + esc(segment.type + ' · ' + segment.value) + '"></button>';
       }).join('');
-      return '<div class="stack-col' + (periodDim ? ' is-dim' : '') + '"><button type="button" class="stack-total' + (periodOn ? ' is-on' : '') + '" data-period="' + esc(period.name) + '" aria-pressed="' + (periodOn ? 'true' : 'false') + '">' + period.total + '</button><div class="stack-bar">' + segs + '</div><button type="button" class="stack-label' + (periodOn ? ' is-on' : '') + '" data-period="' + esc(period.name) + '" aria-pressed="' + (periodOn ? 'true' : 'false') + '">' + esc(period.label) + '</button></div>';
+      return '<div class="stack-col' + (periodDim ? ' is-dim' : '') + '"><div class="stack-track"><div class="stack-spacer" style="flex:' + (max - period.total) + ' 1 0"></div><button type="button" class="stack-total' + (periodOn ? ' is-on' : '') + '" data-period="' + esc(period.name) + '" aria-pressed="' + (periodOn ? 'true' : 'false') + '">' + period.total + '</button><div class="stack-bar" style="flex:' + Math.max(period.total, 0) + ' 1 0">' + segs + '</div></div><button type="button" class="stack-label' + (periodOn ? ' is-on' : '') + '" data-period="' + esc(period.name) + '" aria-pressed="' + (periodOn ? 'true' : 'false') + '">' + esc(period.label) + '</button></div>';
     }).join('');
     var legend = '<div class="chart-key">' + stack.types.map(function (type) {
       var on = state.eventType === type;
