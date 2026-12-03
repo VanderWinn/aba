@@ -163,7 +163,7 @@
 
   document.addEventListener('click', function (event) {
     if (!source) return;
-    var target = event.target.closest('[data-compare-year], [data-amb-page], [data-clear], [data-drill], [data-drill-close], [data-claim], [data-deliver], [data-ambassador-bar], [data-company-bar], [data-folder-bar], [data-event-bar], [data-period], [data-group], [data-menu-toggle], [data-reassign-name]');
+    var target = event.target.closest('[data-compare-year], [data-amb-page], [data-clear], [data-drill], [data-drill-close], [data-claim], [data-deliver], [data-ambassador-bar], [data-company-bar], [data-folder-bar], [data-event-bar], [data-event-type], [data-role-bar], [data-period], [data-group], [data-menu-toggle], [data-reassign-name]');
     if (!target) return;
     if (target.hasAttribute('data-compare-year')) { setFilter({ type: 'compareYear' }); return; }
     if (target.hasAttribute('data-drill-close')) { openDrill = ''; paint(); return; }
@@ -174,6 +174,14 @@
     }
     if (target.hasAttribute('data-group')) {
       setFilter({ type: 'group', group: target.getAttribute('data-group') });
+      return;
+    }
+    if (target.hasAttribute('data-event-type')) {
+      setFilter({ type: 'eventType', eventType: target.getAttribute('data-event-type') });
+      return;
+    }
+    if (target.hasAttribute('data-role-bar')) {
+      setFilter({ type: 'role', role: target.getAttribute('data-role-bar') });
       return;
     }
     if (target.hasAttribute('data-period')) {
@@ -234,6 +242,7 @@
     var node = event.target;
     var action = null;
     if (node.hasAttribute('data-range')) action = { type: 'range', rangeKind: node.getAttribute('data-range') };
+    if (node.hasAttribute('data-ambassador-select')) action = { type: 'ambassador', ambassador: node.value, assign: true };
     if (node.hasAttribute('data-ambassador-option')) action = { type: 'ambassador', ambassador: node.checked ? node.getAttribute('data-ambassador-option') : '', assign: true };
     if (node.hasAttribute('data-event-option')) action = { type: 'eventType', eventType: node.checked ? node.getAttribute('data-event-option') : '', assign: true };
     if (node.hasAttribute('data-role-option')) action = { type: 'role', role: node.checked ? node.getAttribute('data-role-option') : '', assign: true };

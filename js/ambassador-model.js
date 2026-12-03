@@ -222,6 +222,39 @@
     return Object.keys(buckets).sort().map(function (key) { return buckets[key]; });
   }
 
+  function eventStacks(source, state) {
+    state = state || defaultState();
+    var open = Object.assign({}, state, { eventType: '', period: '' });
+    var rows = signupsIn(source, open);
+    var years = {};
+    rows.forEach(function (row) { years[String(row.date).slice(0, 4)] = true; });
+    var multiYear = Object.keys(years).length > 1;
+    var group = state.group || 'month';
+    var buckets = {};
+    var typeSet = {};
+    rows.forEach(function (row) {
+      var key = periodKey(row.date, group);
+      if (!buckets[key]) buckets[key] = { name: key, label: periodLabel(row.date, group, multiYear), seen: {}, types: {} };
+      var id = eventKey(row);
+      if (buckets[key].seen[id]) return;
+      buckets[key].seen[id] = true;
+      buckets[key].types[row.eventType] = (buckets[key].types[row.eventType] || 0) + 1;
+      typeSet[row.eventType] = true;
+    });
+    var types = Object.keys(typeSet).sort();
+    var periods = Object.keys(buckets).sort().map(function (key) {
+      var bucket = buckets[key];
+      var total = 0;
+      var segments = types.map(function (type) {
+        var value = bucket.types[type] || 0;
+        total += value;
+        return { type: type, value: value };
+      });
+      return { name: bucket.name, label: bucket.label, total: total, segments: segments };
+    });
+    return { types: types, periods: periods };
+  }
+
   function labelForPeriod(key, group) {
     var iso = String(key || '');
     if (!iso) return '';
@@ -244,10 +277,20 @@
     return String(start) + '–' + String(end);
   }
 
-  function formatUpcoming(row) {
+  function upcomingFields(row) {
     var parts = String(row.date).split('-').map(Number);
     var date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-    return WEEKDAYS[date.getUTCDay()] + ' ' + MONTHS[parts[1] - 1] + ' ' + parts[2] + ' · ' + clockRange(row.start, row.end) + ' · ' + row.name + ' · ' + row.role;
+    return {
+      date: WEEKDAYS[date.getUTCDay()] + ' ' + MONTHS[parts[1] - 1] + ' ' + parts[2],
+      time: clockRange(row.start, row.end),
+      name: row.name,
+      role: row.role
+    };
+  }
+
+  function formatUpcoming(row) {
+    var fields = upcomingFields(row);
+    return fields.date + ' · ' + fields.time + ' · ' + fields.name + ' · ' + fields.role;
   }
 
   function eventGroups(source, state) {
@@ -595,9 +638,11 @@
     signupsIn: signupsIn,
     upcomingIn: upcomingIn,
     shiftPeriods: shiftPeriods,
+    eventStacks: eventStacks,
     priorActivity: priorActivity,
     shiftIsoYear: shiftIsoYear,
     formatUpcoming: formatUpcoming,
+    upcomingFields: upcomingFields,
     eventGroups: eventGroups,
     ownerOf: ownerOf,
     shortDate: shortDate,

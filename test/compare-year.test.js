@@ -165,7 +165,7 @@ test('ambassador charts follow the same toggle and skip a missing prior year', (
   const compared = sandbox.ABAAmbassadorView.render(covered, on, ambassadors.metrics(covered, on), '');
   assert.match(compared, /data-prior="1"/);
   assert.match(compared, /Previous year/);
-  const kept = ambassadors.apply(covered, on, { type: 'page', page: 'companies' }).state;
+  const kept = ambassadors.apply(covered, on, { type: 'page', page: 'folders' }).state;
   assert.equal(kept.compareYear, true);
   assert.equal(ambassadors.apply(covered, kept, { type: 'compareYear' }).state.compareYear, false);
 });

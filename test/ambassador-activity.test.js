@@ -42,11 +42,42 @@ test('two shifts at one event count as one event and two shifts', () => {
   const html = viewApi.render(source, api.defaultState(), api.metrics(source, api.defaultState()), '');
   assert.match(html, /Events Worked is omitted/);
   assert.equal(html.includes('scope-note'), false);
-  assert.equal(html.includes('<select'), false);
+  assert.match(html, /<select[^>]*data-ambassador-select/);
+  assert.match(html, />All ambassadors</);
+  assert.match(html, /value="Avery Sample"/);
+  assert.match(html, /value="Blake Placeholder"/);
+  assert.match(html, /value="Drew Fictitious"/);
+  assert.equal(html.includes('value="Casey Demo"'), false);
+  assert.equal(html.includes('data-ambassador-option'), false);
+  assert.equal(html.includes('class="h">Ambassador'), false);
+  assert.equal(html.includes('data-event-bar'), false);
+  assert.equal(html.includes('Set-Up + Clean-Up'), false);
   assert.match(html, /class="pseg"/);
-  assert.match(html, /class="side"/);
-  assert.match(html, /Set-Up \+ Clean-Up/);
-  assert.match(html, /Wed Dec 9 · 4:30–6:30 PM · Blake Placeholder · Networking Ambassador/);
+  assert.equal(html.includes('class="side"'), false);
+  assert.equal(html.includes('data-event-option'), false);
+  assert.equal(html.includes('data-role-option'), false);
+  assert.equal(html.includes('Shifts by month'), false);
+  assert.match(html, /Events by month/);
+  assert.match(html, /Shifts by role/);
+  assert.match(html, /data-event-type="Lunch &amp; Learn"/);
+  assert.match(html, /data-event-type="Happy Hour"/);
+  assert.match(html, /data-event-type="Ribbon Cutting"/);
+  assert.match(html, /data-role-bar="Set-Up"/);
+  assert.match(html, /class="chart-key"/);
+  assert.match(html, /class="amb-board"/);
+  assert.match(html, /class="agenda"/);
+  assert.match(html, /class="agenda-date">Wed Dec 9</);
+  assert.match(html, /class="agenda-time">4:30–6:30 PM</);
+  assert.match(html, /class="agenda-name">Blake Placeholder</);
+  assert.match(html, /class="agenda-role">Networking Ambassador</);
+  assert.equal((html.match(/<section class="card/g) || []).length, 8);
+  assert.equal(html.includes('My Companies'), false);
+  assert.equal(html.includes('data-amb-page="companies"'), false);
+  assert.equal(html.includes('Acting as'), false);
+  assert.match(html, /class="company-list"/);
+  ['Northwind Cafe', 'Harbor &amp; Co.', 'Pine Street Books', 'Riverlight Dental', 'Elm Goods'].forEach(function (company) {
+    assert.match(html, new RegExp('company-name">' + company.replace(/[.]/g, '\\$&')));
+  });
   assert.match(html, /data-period="2026-11"/);
   assert.equal(html.replace(/data-period="[^"]*"/g, '').includes('2026-11'), false);
   assert.equal(html.includes('Folder status'), false);
@@ -55,10 +86,40 @@ test('two shifts at one event count as one event and two shifts', () => {
   assert.match(folders, /Blake Placeholder/);
   assert.match(folders, /Assigned to/);
   assert.match(folders, /Casey Demo/);
+  assert.match(folders, /class="side"/);
+  assert.match(folders, /Acting as/);
   assert.equal(folders.includes('>Role<'), false);
-  const companies = viewApi.render(source, Object.assign(api.defaultState(), { page: 'companies' }), api.metrics(source, api.defaultState()), '');
-  assert.equal(companies.includes('Event type'), false);
-  assert.equal(companies.includes('>Role<'), false);
+  assert.match(folders, /data-ambassador-select/);
+  assert.equal(folders.includes('class="h">Ambassador'), false);
+  const picked = viewApi.render(source, Object.assign(api.defaultState(), { ambassador: 'Blake Placeholder' }), api.metrics(source, Object.assign(api.defaultState(), { ambassador: 'Blake Placeholder' })), '');
+  assert.match(picked, /value="Blake Placeholder" selected/);
+  assert.match(picked, /agenda-row is-on/);
+  assert.match(picked, /agenda-name">Blake Placeholder/);
+  assert.equal(picked.includes('agenda-name">Avery Sample'), false);
+  assert.match(picked, /company-name">Harbor &amp; Co\./);
+  assert.equal(picked.includes('company-name">Riverlight Dental'), false);
+  assert.equal(picked.includes('company-name">Northwind Cafe'), false);
+  const quiet = viewApi.render(source, Object.assign(api.defaultState(), { ambassador: 'Avery Sample' }), api.metrics(source, Object.assign(api.defaultState(), { ambassador: 'Avery Sample' })), '');
+  assert.match(quiet, /None in this range/);
+  assert.equal(quiet.includes('agenda-row'), false);
+  assert.match(quiet, /company-name">Riverlight Dental/);
+  assert.equal(quiet.includes('company-name">Harbor'), false);
+  const drew = viewApi.render(source, Object.assign(api.defaultState(), { ambassador: 'Drew Fictitious' }), api.metrics(source, Object.assign(api.defaultState(), { ambassador: 'Drew Fictitious' })), '');
+  assert.match(drew, /No companies/);
+  const typed = viewApi.render(source, Object.assign(api.defaultState(), { eventType: 'Lunch & Learn' }), api.metrics(source, Object.assign(api.defaultState(), { eventType: 'Lunch & Learn' })), '');
+  assert.match(typed, /company-name">Harbor &amp; Co\./);
+  assert.match(typed, /company-name">Elm Goods/);
+  assert.match(typed, /stack-seg is-on" data-event-type="Lunch &amp; Learn"/);
+  assert.match(typed, /key-item is-on" data-event-type="Lunch &amp; Learn"/);
+  const roleOn = viewApi.render(source, Object.assign(api.defaultState(), { role: 'Set-Up' }), api.metrics(source, Object.assign(api.defaultState(), { role: 'Set-Up' })), '');
+  assert.match(roleOn, /tenure-hit is-on" data-role-bar="Set-Up"/);
+  const periodOn = viewApi.render(source, Object.assign(api.defaultState(), { period: '2026-11' }), api.metrics(source, Object.assign(api.defaultState(), { period: '2026-11' })), '');
+  assert.match(periodOn, /stack-label is-on" data-period="2026-11"/);
+  const retired = viewApi.render(source, Object.assign(api.defaultState(), { page: 'companies' }), api.metrics(source, api.defaultState()), '');
+  assert.equal(retired.includes('My Companies'), false);
+  assert.equal(retired.includes('data-amb-page="companies"'), false);
+  assert.match(retired, /data-amb-page="overview"/);
+  assert.match(retired, /class="company-list"/);
   const noteAt = folders.indexOf('The folder delivery team is not named yet');
   assert.ok(noteAt > folders.lastIndexOf('class="tip"', noteAt));
   assert.equal(folders.slice(0, noteAt).lastIndexOf('<p') < folders.lastIndexOf('class="tip"', noteAt), true);
@@ -132,37 +193,50 @@ test('the folder ambassador is the current owner after a claim and a reassign', 
   assert.equal(moved.completedBy, '');
 });
 
-test('my companies follows the person acting, unless they are the committee lead', () => {
+test('event stacks count distinct events by type and keep every period clickable', () => {
   const source = fresh();
-  const blake = Object.assign(api.defaultState(), { page: 'companies', actor: 'Blake Placeholder' });
-  const numbers = api.metrics(source, blake);
-  assert.equal(numbers.covered, 1);
-  assert.equal(numbers.uncovered, 3);
-  const shown = api.lists(source, blake, 'companies').rows.map(function (row) { return row[0]; });
-  assert.equal(shown.join('|'), ['Harbor & Co.', 'Northwind Cafe', 'Pine Street Books', 'Elm Goods'].join('|'));
-  assert.equal(api.lists(source, blake, 'mine').rows.length, numbers.covered);
-  assert.equal(api.lists(source, blake, 'uncovered').rows.length, numbers.uncovered);
-  const html = viewApi.render(source, blake, numbers, '');
-  assert.match(html, /My companies/);
-  assert.match(html, /Uncovered available/);
-  assert.equal(html.includes('Riverlight Dental'), false);
+  const stacks = api.eventStacks(source, api.defaultState());
+  assert.equal(stacks.types.join('|'), ['Happy Hour', 'Lunch & Learn', 'Ribbon Cutting'].join('|'));
+  assert.equal(stacks.periods.map(function (row) { return row.name + ':' + row.total; }).join('|'), '2026-11:2|2026-12:1');
+  const nov = stacks.periods[0].segments.filter(function (segment) { return segment.value; }).map(function (segment) { return segment.type + ':' + segment.value; });
+  assert.equal(nov.join('|'), 'Lunch & Learn:1|Ribbon Cutting:1');
+  const narrowed = api.eventStacks(source, Object.assign(api.defaultState(), { eventType: 'Happy Hour', period: '2026-11' }));
+  assert.equal(narrowed.periods.map(function (row) { return row.name; }).join('|'), '2026-11|2026-12');
+  assert.equal(narrowed.types.join('|'), stacks.types.join('|'));
+  const quarter = api.eventStacks(source, Object.assign(api.defaultState(), { group: 'quarter' }));
+  assert.equal(quarter.periods.length, 1);
+  assert.equal(quarter.periods[0].label, 'Q4');
+  assert.equal(quarter.periods[0].total, 3);
+});
+
+test('overview companies follow the ambassador filter and there is no My Companies tab', () => {
+  const source = fresh();
+  const base = api.defaultState();
+  const all = api.ownersIn(source, base).map(function (row) { return row.company; });
+  assert.equal(all.join('|'), ['Northwind Cafe', 'Harbor & Co.', 'Pine Street Books', 'Riverlight Dental', 'Elm Goods'].join('|'));
+  const blake = api.apply(source, base, { type: 'ambassador', ambassador: 'Blake Placeholder', assign: true }).state;
+  const blakeRows = api.ownersIn(source, blake);
+  assert.equal(blakeRows.map(function (row) { return row.company; }).join('|'), 'Harbor & Co.');
+  const html = viewApi.render(source, blake, api.metrics(source, blake), '');
+  assert.match(html, /company-name">Harbor &amp; Co\./);
+  assert.equal(html.includes('company-name">Riverlight Dental'), false);
+  assert.equal(html.includes('My Companies'), false);
   assert.equal(html.includes('Reassign'), false);
-  const leadState = Object.assign(api.defaultState(), { page: 'companies', actor: 'Avery Sample' });
-  const leadNumbers = api.metrics(source, leadState);
-  assert.equal(leadNumbers.covered, 2);
-  assert.equal(leadNumbers.uncovered, 3);
-  const leadRows = api.lists(source, leadState, 'companies').rows.map(function (row) { return row[0]; });
-  assert.equal(leadRows.join('|'), ['Northwind Cafe', 'Harbor & Co.', 'Pine Street Books', 'Riverlight Dental', 'Elm Goods'].join('|'));
-  assert.equal(api.lists(source, leadState, 'covered').rows.length, leadNumbers.covered);
-  const leadHtml = viewApi.render(source, leadState, leadNumbers, '');
-  assert.match(leadHtml, /Reassign/);
-  assert.match(leadHtml, /Riverlight Dental/);
+  assert.equal(html.includes('data-claim='), false);
+  assert.equal(html.includes('Acting as'), false);
+  const typed = api.apply(source, base, { type: 'eventType', eventType: 'Happy Hour' }).state;
+  assert.equal(api.ownersIn(source, typed).length, all.length);
+  const typedHtml = viewApi.render(source, typed, api.metrics(source, typed), '');
+  assert.equal((typedHtml.match(/class="company-row"/g) || []).length, all.length);
   const folders = viewApi.render(source, Object.assign(api.defaultState(), { page: 'folders' }), api.metrics(source, api.defaultState()), '');
   assert.match(folders, /Nov 2/);
   assert.equal(folders.includes('2026-11-02'), false);
+  assert.match(folders, /Acting as/);
+  assert.equal(folders.includes('data-amb-page="companies"'), false);
   const overview = viewApi.render(source, api.defaultState(), api.metrics(source, api.defaultState()), '');
   assert.match(overview, /This fiscal year \(YTD\)/);
   assert.equal(overview.includes('Grouped by'), false);
+  assert.equal(overview.includes('>My companies<'), false);
 });
 
 test('a month bar filters shifts and a live payload drops contact fields', () => {
@@ -276,6 +350,36 @@ test('clicking every mark keeps the record list equal to the card', async () => 
     }, portal.passwordSha256);
     await page.goto('http://127.0.0.1:8766/ambassadors/?example=1', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.example-badge');
+    const fitted = await page.evaluate(function () {
+      const amb = document.getElementById('amb');
+      const style = getComputedStyle(amb);
+      const offenders = [];
+      document.querySelectorAll('.card, .agenda-row, .amb-select, .card-foot, .side .check').forEach(function (el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        if (rect.bottom > window.innerHeight + 1 || rect.right > window.innerWidth + 1 || rect.top < -1) {
+          offenders.push(el.className + ' bottom=' + Math.round(rect.bottom));
+        }
+      });
+      return { overflow: style.overflowY, offenders: offenders };
+    });
+    assert.notEqual(fitted.overflow, 'hidden');
+    assert.deepEqual(fitted.offenders, []);
+    const optionText = await page.locator('[data-ambassador-select] option').allTextContents();
+    assert.deepEqual(optionText, ['All ambassadors', 'Avery Sample', 'Blake Placeholder', 'Drew Fictitious']);
+    assert.equal(await page.locator('[data-event-bar]').count(), 0);
+    assert.equal(await page.locator('.agenda-row').count(), 1);
+    assert.equal(await page.locator('[data-amb-page="companies"]').count(), 0);
+    assert.equal(await page.locator('text=Acting as').count(), 0);
+    assert.deepEqual(await page.locator('.company-name').allTextContents(), ['Northwind Cafe', 'Harbor & Co.', 'Pine Street Books', 'Riverlight Dental', 'Elm Goods']);
+    await page.selectOption('[data-ambassador-select]', 'Blake Placeholder');
+    await page.waitForSelector('.filter-chip');
+    assert.equal(await page.locator('[data-ambassador-select]').inputValue(), 'Blake Placeholder');
+    assert.equal(await page.locator('.agenda-row').count(), 1);
+    assert.deepEqual(await page.locator('.company-name').allTextContents(), ['Harbor & Co.']);
+    await page.selectOption('[data-ambassador-select]', '');
+    await page.waitForSelector('.filter-chip', { state: 'detached' });
+    assert.equal(await page.locator('.company-row').count(), 5);
     async function listMatches(label) {
       const card = page.locator('.card-kpi', { hasText: label }).first();
       const num = Number((await card.locator('.kpi-num').innerText()).trim());
@@ -300,17 +404,24 @@ test('clicking every mark keeps the record list equal to the card', async () => 
     }
     const overviewScroll = await page.evaluate(function () { return document.documentElement.scrollHeight - window.innerHeight; });
     assert.ok(overviewScroll <= 0, 'overview scrolls by ' + overviewScroll);
-    await page.locator('[data-event-option="Lunch & Learn"]').check();
+    assert.equal(await page.locator('.side').count(), 0);
+    await page.locator('.chart-key [data-event-type="Happy Hour"]').click();
+    await page.waitForSelector('.filter-chip');
     await listMatches('Events');
-    await page.locator('[data-role-option="Set-Up"]').check();
+    await page.locator('.chart-key [data-event-type="Happy Hour"]').click();
+    await page.locator('[data-period="2026-11"]').first().click();
+    await page.waitForSelector('.filter-chip');
+    await listMatches('Shifts');
+    await page.locator('[data-period="2026-11"]').first().click();
+    await page.locator('[data-event-type="Lunch & Learn"]').first().click();
+    await page.waitForSelector('.filter-chip');
+    await listMatches('Events');
+    await page.locator('[data-role-bar="Set-Up"]').click();
     await listMatches('Shifts');
     await page.locator('[data-menu-toggle="range"]').click();
     await page.locator('[data-range="last12"]').check();
     await listMatches('Upcoming');
-    await page.click('[data-amb-page="companies"]');
-    await listMatches('Uncovered');
-    await page.locator('[data-folder-option="Uncovered"]').check();
-    await listMatches('Uncovered');
+    assert.equal(await page.locator('.company-row').count(), 5);
     await page.click('[data-amb-page="folders"]');
     await page.locator('[data-folder-option="Delivered"]').check();
     await listMatches('Delivered');
@@ -319,10 +430,17 @@ test('clicking every mark keeps the record list equal to the card', async () => 
     assert.ok(overflow <= 0, 'page scrolls by ' + overflow);
     for (const size of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
       await page.setViewportSize(size);
-      for (const tab of ['overview', 'companies', 'folders']) {
+      for (const tab of ['overview', 'folders']) {
         await page.click('[data-amb-page="' + tab + '"]');
         const extra = await page.evaluate(function () { return document.documentElement.scrollHeight - window.innerHeight; });
         assert.ok(extra <= 0, size.width + 'x' + size.height + ' ' + tab + ' scrolls by ' + extra);
+        const cut = await page.evaluate(function () {
+          return Array.from(document.querySelectorAll('.card, .amb-select, .card-foot')).filter(function (el) {
+            const rect = el.getBoundingClientRect();
+            return rect.height > 0 && (rect.bottom > window.innerHeight + 1 || rect.top < -1);
+          }).map(function (el) { return el.className; });
+        });
+        assert.deepEqual(cut, [], size.width + 'x' + size.height + ' ' + tab);
       }
     }
   } finally {
@@ -342,7 +460,7 @@ test('live mode posts the checked actions and renders no email', async () => {
     signups: [{ name: 'Avery Sample', eventType: 'Lunch & Learn', role: 'Set-Up', date: '2026-11-19', start: '11:00 AM', end: '11:25 AM', status: 'active' }],
     companies: [{ company: 'Northwind Cafe' }, { company: 'Harbor & Co.' }],
     owners: [{ company: 'Harbor & Co.', ambassador: 'Blake Placeholder' }],
-    deliveries: []
+    deliveries: [{ company: 'Northwind Cafe', status: 'Not started', assignedTo: '', completedOn: '', completedBy: '' }]
   };
   const browser = await chromium.launch({ executablePath: '/usr/local/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -368,23 +486,26 @@ test('live mode posts the checked actions and renders no email', async () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) });
     });
     await page.goto('http://127.0.0.1:8766/ambassadors/', { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('text=Avery Sample');
+    await page.waitForSelector('[data-ambassador-select]');
+    await page.locator('.pl', { hasText: 'Avery Sample' }).waitFor();
     const text = await page.locator('body').innerText();
     assert.equal(text.includes('@'), false);
     assert.equal(await page.locator('.example-badge').count(), 0);
     const first = JSON.parse(posts[0]);
     assert.equal(first.action, 'ambassadorActivity');
     assert.equal(first.password, 'example-signin');
-    await page.click('[data-amb-page="companies"]');
-    const claimRequest = page.waitForRequest(function (request) {
-      return request.method() === 'POST' && String(request.postData() || '').indexOf('claimCompany') !== -1;
+    assert.equal(await page.locator('[data-amb-page="companies"]').count(), 0);
+    assert.deepEqual(await page.locator('.company-name').allTextContents(), ['Northwind Cafe', 'Harbor & Co.']);
+    await page.click('[data-amb-page="folders"]');
+    const deliverRequest = page.waitForRequest(function (request) {
+      return request.method() === 'POST' && String(request.postData() || '').indexOf('recordFolderDelivery') !== -1;
     });
-    await page.click('[data-claim="Northwind Cafe"]');
-    const claimBody = JSON.parse((await claimRequest).postData());
-    assert.equal(claimBody.action, 'claimCompany');
-    assert.equal(claimBody.password, 'example-signin');
-    assert.equal(claimBody.company, 'Northwind Cafe');
-    assert.equal(JSON.stringify(claimBody).includes('@'), false);
+    await page.click('[data-deliver="Northwind Cafe"]');
+    const deliverBody = JSON.parse((await deliverRequest).postData());
+    assert.equal(deliverBody.action, 'recordFolderDelivery');
+    assert.equal(deliverBody.password, 'example-signin');
+    assert.equal(deliverBody.company, 'Northwind Cafe');
+    assert.equal(JSON.stringify(deliverBody).includes('@'), false);
   } finally {
     await browser.close();
   }
